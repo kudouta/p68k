@@ -1,0 +1,32 @@
+format: 2
+# 架空のコア（解釈器のテスト用）
+cores:
+  full:
+    blocks: [base, ext_zz]
+    address_bits: 32
+    rules: {disp_zz: wide}
+  small:
+    blocks: [base]
+    address_bits: 20
+    pending_rules: [disp_zz]
+  fixed:
+    blocks: [base]
+    address_bits: 20
+    pending_rules: [disp_zz]
+    # このコアでは、zq の data の欄を 011 に決める（欄の値が固定のビットになる）
+    fixed_fields: {base: {data: "011"}}
+# アセンブラの通常のソースだけの決まり
+assembler:
+  register_aliases: {rz: r7}
+  bit_numbers:
+    - {field: data, operand: ea}
+  data_sizes: [h, k, m]
+  float_sizes: []
+  float_formats: {}
+  instruction_aliases: {zgo: zbaa}
+  exchanged_operands: []
+  rewrites: {}
+  data_format_fields: []
+  default_size: k
+  default_index_size: h
+  short_branch_letters: []

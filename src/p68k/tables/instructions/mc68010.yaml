@@ -1,0 +1,156 @@
+format: 2
+rows:
+  # BKPT（PDF p.157〜158）、命令の形の一覧（p.567）。（S04）
+  # 見出しの CPU は MC68EC000, MC68010, MC68020, MC68030, MC68040, CPU32（p.157）。
+  # 「For the MC68000 and MC68008, the breakpoint cycle is not run, but an illegal instruction exception is taken.」（p.157）
+  # なので、base ではなく、このセッションで決めたブロック mc68010 に置いた（NOTES.md S04）。
+  # Vector field は即値で 0〜7 のブレークポイントの番号（p.158）。Assembler Syntax「BKPT # < data >」（p.157）
+  - name: bkpt
+    block: mc68010
+    source: [157, 158, 567]
+    words: ["0100 1000 0100 1 vector:3"]
+    fields:
+      vector: {kind: unsigned}
+    asm: "bkpt #{vector}"
+    flow: trap
+    note: 'Unsized（p.157）。MC68010・MC68040 は必ず illegal instruction exception。MC68020・MC68030・CPU32 は、外の回路が返した命令のワードを実行するか、BERR なら illegal instruction exception（p.157）'
+
+  # MOVE from CCR（PDF p.225〜226）、命令の形の一覧（p.566）。（S07）
+  # 見出しの CPU は MC68010, MC68020, MC68030, MC68040, CPU32（p.225）で、MC68000 は無いので、BKPT と同じく mc68010 に置いた。
+  # Assembler Syntax「MOVE CCR, < ea >」、Size = (Word)（p.225）。名前にサイズの字が無いので、ABCD と同じく
+  # size キーに w を書き、asm に字を付けていない。モードは p.226 の表（data alterable）。
+  # 1 ワード目のビット 15〜6（0100 0010 11）は、CLR（p.566、0100 0010 SIZE）で SIZE が 11 の形と同じだが、
+  # CLR の size_bwl に 11 が無いので重ならない
+  - name: move
+    block: mc68010
+    source: [225, 226, 566]
+    words: ["0100 0010 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: w,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "move ccr,{ea}"
+    flow: next
+    note: 'MOVE from CCR。CCR → Destination。condition code bits を word に 0 拡張して書く（p.225）'
+
+  # RTD（PDF p.270）、命令の形の一覧（p.570）。（S09）
+  # 見出しの CPU は MC68010, MC68020, MC68030, MC68040, CPU32（p.270）で、MC68000 は無いので、BKPT と同じく mc68010 に置いた。
+  # Displacement field「Specifies the twos complement integer to be sign-extended and added to the stack pointer.」（p.270）。
+  # 図（p.270、p.570）で 1 ワード目のすぐ後ろの 16-BIT DISPLACEMENT。SP に足す数で、PC からの飛び先ではないので
+  # displacement ではなく signed にした（LINK と同じ）。Assembler Syntax「RTD # < displacement >」（p.270）
+  - name: rtd
+    block: mc68010
+    source: [270, 570]
+    words: ["0100 1110 0111 0100"]
+    fields:
+      disp: {kind: signed, bits: 16, words: 1}
+    asm: "rtd #{disp}"
+    flow: return
+    note: 'Unsized（p.270）。(SP) → PC; SP + 4 + dn → SP（p.270）'
+
+  # MOVE from SR（PDF p.471〜472）、命令の形の一覧（p.565）。（S12）
+  # 見出しの CPU は MC68EC000, MC68010, MC68020, MC68030, MC68040, CPU32（p.471〜472）で、MC68000 は無いので、
+  # BKPT・MOVE from CCR と同じく mc68010 に置いた。MC68000, MC68008 の MOVE from SR（p.229）は、S07 で
+  # mc68000 のブロックに同じビット列の行として書いてある。2 つのブロックが同じコアに並ばなければ重ならない。
+  # 図（p.471、p.565）は同じ並び（0100 0000 11 EA）。p.565 は EA の欄を「SOURCE」と書くが、p.471 の図は
+  # 「EFFECTIVE ADDRESS」、p.472 の文は「Specifies the destination location」で、字の違いだけ（S07 と同じ件）。
+  # Assembler Syntax「MOVE SR, < ea >」、Size = (Word)（p.471）。S07 の行と同じく size キーに w を書き、asm に字を付けていない。
+  # モードは p.472 の表（data alterable）。「MC68020, MC68030, and MC68040 only」の 3 行（(bd,An,Xn)* など）はどれも
+  # モード 110 なので an_index にまとめた（68020 以降の形は、モードの表の ext_index の形が受け持つ）。脚注
+  # 「*Available for the CPU32.」は範囲外（X4）の話。
+  # Operation「If Supervisor State Then SR → Destination Else TRAP」（p.471）。特権違反は検査の結果なので flow は next
+  - name: move
+    block: mc68010
+    source: [471, 472, 565]
+    words: ["0100 0000 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: w,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "move sr,{ea}"
+    flow: next
+    note: 'MOVE from SR（MC68010 以降。特権命令）。SR → Destination。Unimplemented bits are read as zeros（p.471）'
+
+  # MOVEC（PDF p.476〜477）、命令の形の一覧（p.570）。（S12）
+  # 見出しの CPU は MC68010, MC68020, MC68030, MC68040, CPU32（p.476〜477）で、MC68000 は無いので mc68010 に置いた。
+  # 図（p.476、p.570）は同じ並び（0100 1110 0111 101 dr、2 ワード目は A/D REGISTER CONTROL REGISTER）。
+  # dr field「0—Control register to general register. 1—General register to control register.」（p.476）でオペランドの
+  # 並びが変わるので、dr を固定のビットにして 2 行に分けた。A/D field「0—Data Register 1—Address Rregister」（p.476。
+  # 字はページのとおり）は値の表 register_kind（0 d、1 a）と同じ値なので、それで引いた。
+  # Control Register field（p.477）の表は、見出しの行で CPU が分かれている。ここ（mc68010）は
+  # 「MC68010/MC68020/MC68030/MC68040/CPU32」の 4 つ（control_register_mc68010）だけ。「MC68020/MC68030/MC68040」の
+  # 4 つは mc68020.yaml の行（control_register_mc68020）にある。2 つの値の表に同じ値は無いので、行は重ならない。
+  # Assembler Syntax「MOVEC Rc,Rn」「MOVEC Rn,Rc」、Size = (Long)（p.476）。名前にサイズの字が無いので、size キーに l を書き、
+  # asm に字を付けていない。Operation「If Supervisor State Then Rc → Rn or Rn → Rc Else TRAP」（p.476）で flow は next
+  - name: movec
+    block: mc68010
+    source: [476, 477, 570]
+    words:
+      - "0100 1110 0111 1010"
+      - "rk:1 rn:3 cr:12"
+    fields:
+      rk: {kind: encoding, encoding: register_kind}
+      rn: {kind: register, file_from: rk, access: w}
+      cr: {kind: encoding, encoding: control_register_mc68010}
+    size: l
+    asm: "movec {cr},{rn}"
+    flow: next
+    note: 'MOVEC Rc,Rn（特権命令）。dr = 0: Control register to general register（p.476）'
+  - name: movec
+    block: mc68010
+    source: [476, 477, 570]
+    words:
+      - "0100 1110 0111 1011"
+      - "rk:1 rn:3 cr:12"
+    fields:
+      rk: {kind: encoding, encoding: register_kind}
+      rn: {kind: register, file_from: rk, access: r}
+      cr: {kind: encoding, encoding: control_register_mc68010}
+    size: l
+    asm: "movec {rn},{cr}"
+    flow: next
+    note: 'MOVEC Rn,Rc（特権命令）。dr = 1: General register to control register（p.476）'
+
+  # MOVES（PDF p.478〜480）、命令の形の一覧（p.564）。（S12）
+  # 見出しの CPU は MC68010, MC68020, MC68030, MC68040, CPU32（p.478〜480）で、MC68000 は無いので mc68010 に置いた。
+  # 図（p.478、p.564）は同じ並び（0000 1110 SIZE EA、2 ワード目は A/D REGISTER dr と 0 が 11 個）。
+  # dr field「0—From < ea > to general register. 1—From general register to < ea > .」（p.479）でオペランドの並びが変わるので、
+  # dr を固定のビットにして 2 行に分けた。2 ワード目のビット 10〜0 は図で 0 と決まっているので固定のビット。
+  # Size field（p.479）は 00 Byte、01 Word、10 Long で、size_bwl と同じ値なので、それで引いた。A/D field（p.479）は
+  # 0 Data Register、1 Address Register で、register_kind で引いた。
+  # Effective Address field「Only memory alterable addressing modes can be used」（p.479）。モードは p.479 の表で値が
+  # 書かれている行。「MC68020, MC68030, and MC68040 only」の 3 行はモード 110 なので an_index にまとめた。脚注
+  # 「*Available for the CPU32.」は範囲外（X4）の話。
+  # Assembler Syntax「MOVES Rn, < ea >」「MOVES < ea > ,Rn」（p.478）には字が無いが、Size の欄でサイズが変わるので、
+  # ADD などと同じく moves.{size} とした（p.480 の NOTE の例も「MOVES.x」「MOVES.L」）。
+  # 1 ワード目で SIZE が 11 の形（0000 1110 11）は CAS（p.564、0000 1 SIZE 011）の Long と同じだが、size_bwl に 11 は無い
+  - name: moves
+    block: mc68010
+    source: [478, 479, 480, 564]
+    words:
+      - "0000 1110 size:2 ea:6"
+      - "rk:1 rn:3 0 000 0000 0000"
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea: {kind: ea, access: r,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+      rk: {kind: encoding, encoding: register_kind}
+      rn: {kind: register, file_from: rk, access: rw}
+    asm: "moves.{size} {ea},{rn}"
+    flow: next
+    note: 'MOVES < ea > ,Rn（特権命令）。dr = 0。Source [SFC] → Rn。データレジスターは下位のビットだけ書き換え、アドレスレジスターは 32 ビットに符号拡張して書く（p.478）。access は、データレジスターの場合に合わせて rw にした'
+  - name: moves
+    block: mc68010
+    source: [478, 479, 480, 564]
+    words:
+      - "0000 1110 size:2 ea:6"
+      - "rk:1 rn:3 1 000 0000 0000"
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea: {kind: ea, access: w,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+      rk: {kind: encoding, encoding: register_kind}
+      rn: {kind: register, file_from: rk, access: r}
+    asm: "moves.{size} {rn},{ea}"
+    flow: next
+    note: 'MOVES Rn, < ea >（特権命令）。dr = 1。Rn → Destination [DFC]（p.478）。p.480 の NOTE: 「MOVES.x An,(An) +」「MOVES.x An,D(An)」（D は印刷のまま）のように同じアドレスレジスターを使うと、書かれる値は undefined'

@@ -1,0 +1,3 @@
+# 改行はリポジトリの中も作業フォルダーも LF に揃える。
+# Git for Windows のシステム設定 core.autocrlf=true より、こちらが優先される。
+* text=auto eol=lf

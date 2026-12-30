@@ -1,0 +1,82 @@
+format: 2
+# 架空のアドレッシングモードの表（解釈器のテスト用）
+rd:
+  source: [910]
+  mode: "000"
+  register: reg
+  forms:
+    - block: base
+      syntax: "r{reg}"
+rind:
+  source: [910]
+  mode: "010"
+  register: reg
+  forms:
+    - block: base
+      syntax: "[r{reg}]"
+rdisp:
+  source: [911]
+  mode: "101"
+  register: reg
+  forms:
+    - block: base
+      fields:
+        disp: {kind: signed, bits: 16, words: 1}
+      syntax: "<{disp}>r{reg}"
+rix:
+  source: [912]
+  mode: "110"
+  register: reg
+  forms:
+    - block: base
+      words: [{type: zbrief}]
+      syntax: "<{disp}>r{reg}+{xr}.{xs}"
+    - block: ext_zz
+      words: [{type: zscaled}]
+      syntax: "<{disp}>r{reg}+{xr}.{xs}*{sc}"
+rel:
+  source: [913]
+  mode: "111"
+  register: "010"
+  forms:
+    - block: base
+      fields:
+        disp: {kind: displacement, base: extension, bits: 16, words: 1, address: true}
+      syntax: "{disp}@rel"
+relx:
+  source: [913]
+  mode: "111"
+  register: "011"
+  forms:
+    - block: base
+      words: [{type: zbrief}]
+      fields:
+        disp: {kind: displacement, base: extension}
+      syntax: "<{disp}>rel+{xr}.{xs}"
+abs:
+  source: [913]
+  mode: "111"
+  register: "001"
+  forms:
+    - block: base
+      fields:
+        addr: {kind: unsigned, bits: 32, words: 2, address: true}
+      syntax: "{addr}.m"
+near:
+  source: [913]
+  mode: "111"
+  register: "000"
+  forms:
+    - block: base
+      fields:
+        addr: {kind: signed, bits: 16, words: 1, address: true}
+      syntax: "{addr}.n"
+lit:
+  source: [914]
+  mode: "111"
+  register: "100"
+  forms:
+    - block: base
+      fields:
+        val: {kind: immediate, size_from: operand}
+      syntax: "!{val}"

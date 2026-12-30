@@ -1,0 +1,20 @@
+format: 2
+# 架空のワードの型（解釈器のテスト用）
+word_types:
+  zbrief:
+    source: [908]
+    word: "xk:1 xr:3 xs:1 000 disp:8"
+    fields:
+      xk:   {kind: encoding, encoding: kind_zz}
+      xr:   {kind: register, file_from: xk, access: r}
+      xs:   {kind: encoding, encoding: size_one_zz}
+      disp: {kind: signed}
+  zscaled:
+    source: [908]
+    word: "xk:1 xr:3 xs:1 sc:2 0 disp:8"
+    fields:
+      xk:   {kind: encoding, encoding: kind_zz}
+      xr:   {kind: register, file_from: xk, access: r}
+      xs:   {kind: encoding, encoding: size_one_zz}
+      sc:   {kind: encoding, encoding: scale_zz}
+      disp: {kind: signed}

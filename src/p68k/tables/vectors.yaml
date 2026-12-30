@@ -1,0 +1,54 @@
+format: 2
+
+# 表 B-1「Exception Vector Assignments for the M68000 Family」（PDF p.629）。
+# size の l は、表のオフセットが 4 バイトずつ並ぶこと（000、004、008、…）から、サイズの表で 32 ビットの字を選んだ（NOTES.md S00g）。
+# 59–63 と 64–255 のオフセットは、表に「0ECD0FC」「100D3FC」と印刷されている。ほかの範囲の行（040–05C、080–0BC）と同じ
+# 「最初–最後」の並びと読んだ（NOTES.md S00g）。
+# 割り当ての字の 2 つは、書き手が表に印刷されたとおり（「TRAP #0 D 15 Instruction Vectors」と
+# 「(Unimplemented A- Line Opcode)」）に書いたものを、main で直した（2026-11-28 にユーザーが決めた）。
+# どちらも PDF の誤植で、文字の層も描かれた形も同じ字（ユーザーも画像で確かめた）。「D」は、同じ表のほかの
+# 範囲の行が「–」で印字されていることと、オフセットの「D」を「–」と読むとどの行も番号 × 4 に合うことから「–」、
+# 「A- Line」は、すぐ下の 11 の「F-Line」から「A-Line」とした（DEVELOPMENT.md「例外ベクターの表」）
+vectors:
+  source: [629]
+  size: l
+  rows:
+    - {numbers: [0, 0], offsets: [0x000, 0x000], holds: stack, assignment: "Reset Initial Interrupt Stack Pointer"}
+    - {numbers: [1, 1], offsets: [0x004, 0x004], holds: code, assignment: "Reset Initial Program Counter"}
+    - {numbers: [2, 2], offsets: [0x008, 0x008], holds: code, assignment: "Access Fault"}
+    - {numbers: [3, 3], offsets: [0x00C, 0x00C], holds: code, assignment: "Address Error"}
+    - {numbers: [4, 4], offsets: [0x010, 0x010], holds: code, assignment: "Illegal Instruction"}
+    - {numbers: [5, 5], offsets: [0x014, 0x014], holds: code, assignment: "Integer Divide by Zero"}
+    - {numbers: [6, 6], offsets: [0x018, 0x018], holds: code, assignment: "CHK, CHK2 Instruction"}
+    - {numbers: [7, 7], offsets: [0x01C, 0x01C], holds: code, assignment: "FTRAPcc, TRAPcc, TRAPV Instructions"}
+    - {numbers: [8, 8], offsets: [0x020, 0x020], holds: code, assignment: "Privilege Violation"}
+    - {numbers: [9, 9], offsets: [0x024, 0x024], holds: code, assignment: "Trace"}
+    - {numbers: [10, 10], offsets: [0x028, 0x028], holds: code, assignment: "Line 1010 Emulator (Unimplemented A-Line Opcode)"}
+    - {numbers: [11, 11], offsets: [0x02C, 0x02C], holds: code, assignment: "Line 1111 Emulator (Unimplemented F-Line Opcode)"}
+    - {numbers: [12, 12], offsets: [0x030, 0x030], holds: reserved, assignment: "(Unassigned, Reserved)"}
+    - {numbers: [13, 13], offsets: [0x034, 0x034], holds: code, assignment: "Coprocessor Protocol Violation"}
+    - {numbers: [14, 14], offsets: [0x038, 0x038], holds: code, assignment: "Format Error"}
+    - {numbers: [15, 15], offsets: [0x03C, 0x03C], holds: code, assignment: "Uninitialized Interrupt"}
+    - {numbers: [16, 23], offsets: [0x040, 0x05C], holds: reserved, assignment: "(Unassigned, Reserved)"}
+    - {numbers: [24, 24], offsets: [0x060, 0x060], holds: code, assignment: "Spurious Interrupt"}
+    - {numbers: [25, 25], offsets: [0x064, 0x064], holds: code, assignment: "Level 1 Interrupt Autovector"}
+    - {numbers: [26, 26], offsets: [0x068, 0x068], holds: code, assignment: "Level 2 Interrupt Autovector"}
+    - {numbers: [27, 27], offsets: [0x06C, 0x06C], holds: code, assignment: "Level 3 Interrupt Autovector"}
+    - {numbers: [28, 28], offsets: [0x070, 0x070], holds: code, assignment: "Level 4 Interrupt Autovector"}
+    - {numbers: [29, 29], offsets: [0x074, 0x074], holds: code, assignment: "Level 5 Interrupt Autovector"}
+    - {numbers: [30, 30], offsets: [0x078, 0x078], holds: code, assignment: "Level 6 Interrupt Autovector"}
+    - {numbers: [31, 31], offsets: [0x07C, 0x07C], holds: code, assignment: "Level 7 Interrupt Autovector"}
+    - {numbers: [32, 47], offsets: [0x080, 0x0BC], holds: code, assignment: "TRAP #0–15 Instruction Vectors"}
+    - {numbers: [48, 48], offsets: [0x0C0, 0x0C0], holds: code, assignment: "FP Branch or Set on Unordered Condition"}
+    - {numbers: [49, 49], offsets: [0x0C4, 0x0C4], holds: code, assignment: "FP Inexact Result"}
+    - {numbers: [50, 50], offsets: [0x0C8, 0x0C8], holds: code, assignment: "FP Divide by Zero"}
+    - {numbers: [51, 51], offsets: [0x0CC, 0x0CC], holds: code, assignment: "FP Underflow"}
+    - {numbers: [52, 52], offsets: [0x0D0, 0x0D0], holds: code, assignment: "FP Operand Error"}
+    - {numbers: [53, 53], offsets: [0x0D4, 0x0D4], holds: code, assignment: "FP Overflow"}
+    - {numbers: [54, 54], offsets: [0x0D8, 0x0D8], holds: code, assignment: "FP Signaling NAN"}
+    - {numbers: [55, 55], offsets: [0x0DC, 0x0DC], holds: code, assignment: "FP Unimplemented Data Type"}
+    - {numbers: [56, 56], offsets: [0x0E0, 0x0E0], holds: code, assignment: "MMU Configuration Error"}
+    - {numbers: [57, 57], offsets: [0x0E4, 0x0E4], holds: code, assignment: "MMU Illegal Operation Error"}
+    - {numbers: [58, 58], offsets: [0x0E8, 0x0E8], holds: code, assignment: "MMU Access Level Violation Error"}
+    - {numbers: [59, 63], offsets: [0x0EC, 0x0FC], holds: reserved, assignment: "(Unassigned, Reserved)"}
+    - {numbers: [64, 255], offsets: [0x100, 0x3FC], holds: code, assignment: "User Defined Vectors (192)"}

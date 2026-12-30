@@ -1,0 +1,11 @@
+format: 2
+# 架空のサイズの表（解釈器のテスト用。68000 ファミリーとは関係ない）
+sizes:
+  source: [901]
+  values:
+    h: {bits: 8, words: 1}
+    k: {bits: 16, words: 1}
+    m: {bits: 32, words: 2}
+    z: {bits: 0, words: 0}
+  # ワードの数を決めていない字。長さが要る所では読まない
+  pending: [v]

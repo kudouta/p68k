@@ -1,0 +1,9 @@
+format: 2
+# 架空の例外ベクターの表（解釈器のテスト用）。1 つのベクターは k（16 ビット）の 2 バイト
+vectors:
+  source: [940]
+  size: k
+  rows:
+    - {numbers: [0, 0], offsets: [0, 0], holds: reserved, assignment: "Zz Unused"}
+    - {numbers: [1, 1], offsets: [2, 2], holds: stack, assignment: "Zz Stack"}
+    - {numbers: [2, 3], offsets: [4, 6], holds: code, assignment: "Zz Start"}

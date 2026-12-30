@@ -1,0 +1,1815 @@
+format: 2
+rows:
+  # EXG（PDF p.209）、命令の形の一覧（p.575）。
+  # Opmode（ビット 7〜3）の 3 つの値で、2 つのオペランドのレジスターの種類が同時に決まるので、値ごとに行を分けた
+  - name: exg
+    block: base
+    source: [209, 575]
+    words: ["1100 rx:3 1 01000 ry:3"]
+    fields:
+      rx: {kind: register, file: d, access: rw}
+      ry: {kind: register, file: d, access: rw}
+    size: l
+    asm: "exg {rx},{ry}"
+    flow: next
+    note: 'Opmode 01000 — Data registers（p.209）'
+  - name: exg
+    block: base
+    source: [209, 575]
+    words: ["1100 rx:3 1 01001 ry:3"]
+    fields:
+      rx: {kind: register, file: a, access: rw}
+      ry: {kind: register, file: a, access: rw}
+    size: l
+    asm: "exg {rx},{ry}"
+    flow: next
+    note: 'Opmode 01001 — Address registers（p.209）'
+  - name: exg
+    block: base
+    source: [209, 575]
+    words: ["1100 rx:3 1 10001 ry:3"]
+    fields:
+      rx: {kind: register, file: d, access: rw}
+      ry: {kind: register, file: a, access: rw}
+    size: l
+    asm: "exg {rx},{ry}"
+    flow: next
+    note: 'Opmode 10001 — Data register and address register。Rx はデータレジスター、Ry はアドレスレジスター（p.209）'
+
+  # ABCD（PDF p.106〜107）、命令の形の一覧（p.575）。
+  # R/M（ビット 3）でオペランドの読み方が変わるので、固定のビットにして行を分けた
+  - name: abcd
+    block: base
+    source: [106, 107, 575]
+    words: ["1100 rx:3 10000 0 ry:3"]
+    fields:
+      ry: {kind: register, file: d, access: r}
+      rx: {kind: register, file: d, access: rw}
+    size: b
+    asm: "abcd {ry},{rx}"
+    flow: next
+    note: 'R/M = 0 — data register to data register（p.107）。Size = (Byte)（p.106）'
+  - name: abcd
+    block: base
+    source: [106, 107, 575]
+    words: ["1100 rx:3 10000 1 ry:3"]
+    fields:
+      ry: {kind: register, as_mode: predecrement, access: r}
+      rx: {kind: register, as_mode: predecrement, access: rw}
+    size: b
+    asm: "abcd {ry},{rx}"
+    flow: next
+    note: 'R/M = 1 — memory to memory。Rx・Ry は「an address register for the predecrement addressing mode」（p.107）なので as_mode。Size = (Byte)（p.106）'
+
+  # ADD（PDF p.108〜110）、命令の形の一覧（p.576）。
+  # Opmode（ビット 8〜6）のうち、ビット 8 で向き（オペランドの並び）が変わるので固定のビットにして行を分け、
+  # ビット 7〜6 をサイズの欄にした（p.109 の Opmode の表: Byte 000/100、Word 001/101、Long 010/110）
+  - name: add
+    block: base
+    source: [108, 109, 576]
+    words: ["1101 reg:3 0 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, {mode: an, when: {size: [w, l]}}, an_indirect, postincrement, predecrement,
+                     an_displacement, an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: d, access: rw}
+    asm: "add.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 0xx — <ea> + Dn → Dn（p.109）。An は「*Word and long only」（p.109）'
+  - name: add
+    block: base
+    source: [108, 109, 110, 576]
+    words: ["1101 reg:3 1 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      reg:  {kind: register, file: d, access: r}
+      ea:   {kind: ea, access: rw,
+             modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "add.{size} {reg},{ea}"
+    flow: next
+    note: 'Opmode 1xx — Dn + <ea> → <ea>（p.109）。モードは p.110 の表'
+
+  # ADDA（PDF p.111〜112）、命令の形の一覧（p.575）。
+  # Opmode（ビット 8〜6）は 011（Word）と 111（Long）だけ（p.111）。ビット 7〜6 の 11 を固定のビットにし、
+  # ビット 8 をサイズの欄にした
+  - name: adda
+    block: base
+    source: [111, 112, 575]
+    words: ["1101 reg:3 size:1 11 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_wl_opmode}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, an, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: a, access: rw}
+    asm: "adda.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 011 — Word（ソースは long に符号拡張）、111 — Long（p.111）'
+
+  # ADDI（PDF p.113〜114）、命令の形の一覧（p.562）。（S02b）
+  # 即値は命令の 1 ワード目のすぐ後ろ（p.114「Data immediately following the instruction」、p.113・p.562 の図）。
+  # Byte の即値の位置は、命令のページの中で食い違う（p.113 の図はビット 5〜0、p.114 の文は下位のバイト）。
+  # 出典の数（文と p.562 の図の 2 つ、p.113 の図の 1 つ）で、下位のバイトにした（NOTES.md S02b）
+  - name: addi
+    block: base
+    source: [113, 114, 562]
+    words: ["0000 0110 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      data: {kind: immediate, size_from: size}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l]}
+    reads: [data, ea]
+    asm: "addi.{size} #{data},{ea}"
+    flow: next
+    note: 'Size field 00 Byte、01 Word、10 Long（p.114）。即値は size = 00 で下位のバイト、01 で 1 ワード、10 で 2 ワード（p.114）。モードは p.114 の表（data alterable）'
+
+  # ADDQ（PDF p.115〜116）、命令の形の一覧（p.571）。
+  # An のモードは、書き手はサイズの制限が決められないので書かなかった（NOTES.md S02）。
+  # 作る順番の 5 の④の K5 で裁定し、main で直した（verification/registry/table_discrepancies.yaml）: p.115 の文
+  # 「Word and long operations are also allowed on the address registers.」と p.116 の脚注「*Word and long only.」から、
+  # An を Word と Long に限って足した（SUBQ と同じ形）
+  - name: addq
+    block: base
+    source: [115, 116, 571]
+    words: ["0101 data:3 0 size:2 ea:6"]
+    fields:
+      data: {kind: unsigned, zero_means: 8}
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, {mode: an, when: {size: [w, l]}}, an_indirect, postincrement, predecrement,
+                     an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "addq.{size} #{data},{ea}"
+    flow: next
+    note: 'Data は 0 で 8（p.116）。An は Word と Long だけ（p.115、p.116。④の K5）'
+
+  # ADDX（PDF p.117〜118）、命令の形の一覧（p.575）。
+  # R/M（ビット 3）でオペランドの読み方が変わるので、固定のビットにして行を分けた。
+  # SIZE は命令のページの図（p.118）のとおりビット 7〜6。p.575 では SIZE がビット 7 だけで、ビット 6 が空欄（NOTES.md S02）
+  - name: addx
+    block: base
+    source: [117, 118, 575]
+    words: ["1101 rx:3 1 size:2 00 0 ry:3"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ry:   {kind: register, file: d, access: r}
+      rx:   {kind: register, file: d, access: rw}
+    asm: "addx.{size} {ry},{rx}"
+    flow: next
+    note: 'R/M = 0 — data register to data register（p.118）'
+  - name: addx
+    block: base
+    source: [117, 118, 575]
+    words: ["1101 rx:3 1 size:2 00 1 ry:3"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ry:   {kind: register, as_mode: predecrement, access: r}
+      rx:   {kind: register, as_mode: predecrement, access: rw}
+    asm: "addx.{size} {ry},{rx}"
+    flow: next
+    note: 'R/M = 1 — memory to memory。Rx・Ry は「an address register for the predecrement addressing mode」（p.118）なので as_mode'
+
+  # AND（PDF p.119〜121）、命令の形の一覧（p.575）。
+  # ADD と同じく、Opmode のビット 8（向き）を固定のビットにして行を分け、ビット 7〜6 をサイズの欄にした
+  # （p.119 の Opmode の表: Byte 000/100、Word 001/101、Long 010/110）
+  - name: and
+    block: base
+    source: [119, 120, 575]
+    words: ["1100 reg:3 0 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: d, access: rw}
+    asm: "and.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 0xx — <ea> ∧ Dn → Dn（p.119）。モードは p.120 の表'
+  - name: and
+    block: base
+    source: [119, 121, 575]
+    words: ["1100 reg:3 1 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      reg:  {kind: register, file: d, access: r}
+      ea:   {kind: ea, access: rw,
+             modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "and.{size} {reg},{ea}"
+    flow: next
+    note: 'Opmode 1xx — Dn ∧ <ea> → <ea>（p.119）。モードは p.121 の表'
+
+  # ANDI（PDF p.122〜123）、命令の形の一覧（p.561）。（S02b）
+  # 1 ワード目のビット 15〜8 は、命令のページの図（p.122）のとおり 0000 0010。
+  # p.561 の ANDI の図は 0000 0000（同じページの ORI と同じ）で食い違う（NOTES.md S02b）。
+  # Byte の即値の位置は ADDI と同じく、命令のページの中で食い違う（p.122 の図はビット 5〜0、p.123 の文は下位のバイト）。
+  # 出典の数（文と p.561 の図の 2 つ、p.122 の図の 1 つ）で、下位のバイトにした（NOTES.md S02b）
+  - name: andi
+    block: base
+    source: [122, 123, 561]
+    words: ["0000 0010 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      data: {kind: immediate, size_from: size}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l]}
+    reads: [data, ea]
+    asm: "andi.{size} #{data},{ea}"
+    flow: next
+    note: 'Size field 00 Byte、01 Word、10 Long（p.123）。即値は size = 00 で下位のバイト、01 で 1 ワード、10 で 2 ワード（p.123）。モードは p.123 の表（data alterable）'
+
+  # ANDI to CCR（PDF p.124）、命令の形の一覧（p.561）。
+  # 2 ワード目は上位 8 ビットが 0 と図で決まっているので、固定のビットを含む語として words に書いた
+  - name: andi
+    block: base
+    source: [124, 561]
+    words:
+      - "0000 0010 0011 1100"
+      - "0000 0000 data:8"
+    fields:
+      data: {kind: unsigned}
+    size: b
+    asm: "andi #{data},ccr"
+    flow: next
+    note: 'ANDI to CCR。Size = (Byte)（p.124）'
+
+  # ASL, ASR（PDF p.125〜128）、命令の形の一覧（p.576 の MEMORY SHIFT、p.578 の REGISTER SHIFT）。（S03）
+  # dr（ビット 8）で名前が変わるので固定のビットにした（p.127: 0 Shift right、1 Shift left）。
+  # REGISTER SHIFTS の i/r（ビット 5）で COUNT/REGISTER（ビット 11〜9）の読み方が変わるので、固定のビットにした（p.126、p.127）。
+  # SIZE の 11 は size_bwl に無いので、MEMORY SHIFTS（ビット 7〜6 が 11）と重ならない
+  - name: asl
+    block: base
+    source: [125, 126, 127, 578]
+    words: ["1110 count:3 1 size:2 0 00 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "asl.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の shift count。1〜7 はそのまま、0 は 8（p.126）。Size field 00 Byte、01 Word、10 Long（p.127）'
+  - name: asl
+    block: base
+    source: [125, 126, 127, 578]
+    words: ["1110 count:3 1 size:2 1 00 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "asl.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — shift count を持つデータレジスター（modulo 64、p.126）'
+  - name: asr
+    block: base
+    source: [125, 126, 127, 578]
+    words: ["1110 count:3 0 size:2 0 00 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "asr.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の shift count。1〜7 はそのまま、0 は 8（p.126）。Size field 00 Byte、01 Word、10 Long（p.127）'
+  - name: asr
+    block: base
+    source: [125, 126, 127, 578]
+    words: ["1110 count:3 0 size:2 1 00 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "asr.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — shift count を持つデータレジスター（modulo 64、p.126）'
+  # MEMORY SHIFTS（p.127、p.576）。「An operand in memory can be shifted one bit only, and the operand size is
+  # restricted to a word.」（p.125）から size: w。Assembler Syntax「ASd <ea>」（p.125）にサイズの字が無いので、
+  # ABCD と同じく asm に字を付けていない（NOTES.md S03）。モードは p.128 の表
+  - name: asl
+    block: base
+    source: [125, 127, 128, 576]
+    words: ["1110 000 1 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "asl {ea}"
+    flow: next
+  - name: asr
+    block: base
+    source: [125, 127, 128, 576]
+    words: ["1110 000 0 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "asr {ea}"
+    flow: next
+
+  # Bcc（PDF p.129〜130）、命令の形の一覧（p.572）。（S03）
+  # CONDITION（ビット 11〜8）は、p.129 の表（T と F が無い 14 個）と、p.129 が参照する表 3-19（p.90）の Encoding。
+  # 表 3-19 の脚注「*Not available for the Bcc instruction.」の T（0000）と F（0001）を除いた condition_bcc で引く。
+  # 0000・0001 は p.572 の BRA・BSR の形。
+  # 変位の起点: 「The program counter contains the address of the instruction word for the Bcc instruction plus two.」（p.129）
+  - name: "b{cc}"
+    block: base
+    source: [90, 129, 130, 572]
+    words: ["0110 cc:4 disp:8"]
+    fields:
+      cc:   {kind: encoding, encoding: condition_bcc}
+      disp: {kind: displacement, base: 2, rule: bcc_displacement}
+    asm: "b{cc} {disp}"
+    flow: branch
+    note: '8 ビットの変位が $00 なら 16 ビット、$FF なら 32 ビット（MC68020, MC68030, MC68040 only）の変位が続く（p.129、p.130）。規則の表 bcc_displacement（68000 のバージョンは④の K1）'
+
+  # BCHG（PDF p.131〜133）、命令の形の一覧（p.563 の STATIC、p.565 の DYNAMIC）。（S03）
+  # Size = (Byte, Long)（p.131）。モードの表の脚注「*Long only; all others are byte only.」（p.132、p.133）で、
+  # Dn* は Long、ほかは Byte。modes の項目の size で、モードごとに書いた（S04b）。
+  # 行の size キーは書いていない（サイズがいつも同じではないため）。Assembler Syntax（p.131）の名前にサイズの字は無い
+  - name: bchg
+    block: base
+    source: [131, 132, 565]
+    words: ["0000 reg:3 101 ea:6"]
+    fields:
+      reg: {kind: register, file: d, access: r}
+      ea:  {kind: ea, access: rw,
+            modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                    {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                    {mode: absolute_w, size: b}, {mode: absolute_l, size: b}]}
+    asm: "bchg {reg},{ea}"
+    flow: next
+    note: 'BIT NUMBER DYNAMIC, SPECIFIED IN A REGISTER（p.132）。モードは p.132 の表'
+  # BIT NUMBER STATIC（p.133）。ビット番号のワードは「a second word of the instruction」（p.131）で、
+  # 上位 8 ビットが 0 と図（p.133、p.563）で決まっているので、ANDI to CCR と同じく words の 2 ワード目に書いた。
+  # ea の拡張ワードは、このワードの後ろに続く
+  - name: bchg
+    block: base
+    source: [131, 133, 563]
+    words:
+      - "0000 1000 01 ea:6"
+      - "0000 0000 bitnum:8"
+    fields:
+      bitnum: {kind: unsigned}
+      ea:     {kind: ea, access: rw,
+               modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                       {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                       {mode: absolute_w, size: b}, {mode: absolute_l, size: b}]}
+    asm: "bchg #{bitnum},{ea}"
+    flow: next
+    note: 'BIT NUMBER STATIC, SPECIFIED AS IMMEDIATE DATA（p.133）。モードは p.133 の表'
+
+  # BCLR（PDF p.134〜136）、命令の形の一覧（p.564 の STATIC、p.565 の DYNAMIC）。（S03）
+  # 書き方は BCHG と同じ。Size = (Byte, Long)（p.134）、脚注「*Long only; all others are byte only.」（p.135、p.136）。
+  # Dn* は Long、ほかは Byte を、modes の項目の size で書いた（S04b）。行の size キーは BCHG と同じ理由で書いていない
+  - name: bclr
+    block: base
+    source: [134, 135, 565]
+    words: ["0000 reg:3 110 ea:6"]
+    fields:
+      reg: {kind: register, file: d, access: r}
+      ea:  {kind: ea, access: rw,
+            modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                    {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                    {mode: absolute_w, size: b}, {mode: absolute_l, size: b}]}
+    asm: "bclr {reg},{ea}"
+    flow: next
+    note: 'BIT NUMBER DYNAMIC, SPECIFIED IN A REGISTER（p.135）。モードは p.135 の表'
+  - name: bclr
+    block: base
+    source: [134, 136, 564]
+    words:
+      - "0000 1000 10 ea:6"
+      - "0000 0000 bitnum:8"
+    fields:
+      bitnum: {kind: unsigned}
+      ea:     {kind: ea, access: rw,
+               modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                       {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                       {mode: absolute_w, size: b}, {mode: absolute_l, size: b}]}
+    asm: "bclr #{bitnum},{ea}"
+    flow: next
+    note: 'BIT NUMBER STATIC, SPECIFIED AS IMMEDIATE DATA（p.136）。ビット番号は「a second word of the instruction」（p.134）。モードは p.136 の表'
+
+  # BRA（PDF p.159）、命令の形の一覧（p.572）。（S04）
+  # 変位の起点: 「The program counter contains the address of the instruction word of the BRA instruction plus two.」（p.159）。
+  # 8 ビットの変位が $00 なら 16 ビット、$FF なら 32 ビットの変位が続く（p.159 の Description、図、Instruction Fields）。
+  # 読み方が Bcc（p.129〜130）と同じなので、規則の表 bcc_displacement を使った。
+  # Attributes「Size = (Byte, Word, Long*)」「*(MC68020, MC68030, MC68040 only)」（p.159）も Bcc と同じ（NOTES.md S04）
+  - name: bra
+    block: base
+    source: [159, 572]
+    words: ["0110 0000 disp:8"]
+    fields:
+      disp: {kind: displacement, base: 2, rule: bcc_displacement}
+    asm: "bra {disp}"
+    flow: jump
+
+  # BSET（PDF p.160〜162）、命令の形の一覧（p.564 の STATIC、p.565 の DYNAMIC）。（S04）
+  # 書き方は BCHG・BCLR と同じ。Size = (Byte, Long)（p.160）、脚注「*Long only; all others are byte only.」（p.161、p.162）。
+  # Dn* は Long、ほかは Byte を、modes の項目の size で書いた（S04b）。行の size キーは BCHG と同じ理由で書いていない
+  - name: bset
+    block: base
+    source: [160, 161, 565]
+    words: ["0000 reg:3 111 ea:6"]
+    fields:
+      reg: {kind: register, file: d, access: r}
+      ea:  {kind: ea, access: rw,
+            modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                    {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                    {mode: absolute_w, size: b}, {mode: absolute_l, size: b}]}
+    asm: "bset {reg},{ea}"
+    flow: next
+    note: 'BIT NUMBER DYNAMIC, SPECIFIED IN A REGISTER（p.161）。モードは p.161 の表'
+  # BIT NUMBER STATIC（p.162）。ビット番号は「the second word of the instruction」（p.160）。
+  # 2 ワード目は、p.162 の図も p.564 の図も、ビット 15〜9 が 0（7 つ）で、BIT NUMBER がビット 8〜0（9 ビット）。
+  # 書き手は、BCHG・BCLR の図（上位 8 ビットが 0、BIT NUMBER は 8 ビット）とは違うが、BSET の 2 つの図は合っているので、
+  # 図のとおり書いた（NOTES.md S04）。作る順番の 5 の④の E1 で裁定し、main で直した（verification/registry/table_discrepancies.yaml）:
+  # PRM が決めていない所を、BCHG・BCLR・BTST とそろえて、上位 8 ビットが 0、BIT NUMBER を 8 ビットにした
+  - name: bset
+    block: base
+    source: [160, 162, 564]
+    words:
+      - "0000 1000 11 ea:6"
+      - "0000 0000 bitnum:8"
+    fields:
+      bitnum: {kind: unsigned}
+      ea:     {kind: ea, access: rw,
+               modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                       {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                       {mode: absolute_w, size: b}, {mode: absolute_l, size: b}]}
+    asm: "bset #{bitnum},{ea}"
+    flow: next
+    note: 'BIT NUMBER STATIC, SPECIFIED AS IMMEDIATE DATA（p.162）。モードは p.162 の表'
+
+  # BSR（PDF p.163〜164）、命令の形の一覧（p.572）。（S04）
+  # 変位の起点: 「The program counter contains the address of the instruction word plus two.」（p.163）。
+  # 8 ビットの変位が $00 なら 16 ビット、$FF なら 32 ビットの変位が続く（p.163 の Description と図、p.164 の Instruction Fields）。
+  # BRA と同じく、規則の表 bcc_displacement を使った。Attributes の Long* も Bcc・BRA と同じ（p.163）
+  - name: bsr
+    block: base
+    source: [163, 164, 572]
+    words: ["0110 0001 disp:8"]
+    fields:
+      disp: {kind: displacement, base: 2, rule: bcc_displacement}
+    asm: "bsr {disp}"
+    flow: call
+
+  # BTST（PDF p.165〜167）、命令の形の一覧（p.563 の STATIC、p.564 の DYNAMIC）。（S04、S04b）
+  # ea はビットを調べるだけ（Operation「TEST ( < bit number > of Destination) → Z」、p.165）なので r。
+  # BIT NUMBER DYNAMIC（p.166、p.564）。S04 で残した行（S04b で書いた）。
+  # Size = (Byte, Long)（p.165）。モードの表の脚注「*Long only; all others are byte only.」（p.166）で、Dn* は Long、
+  # ほかは Byte。#<data>（111・100）も Byte なので、即値（modes.yaml の immediate、size_from: operand）は
+  # sizes.yaml の b（1 ワード、下位のバイト）で読む。PC の 4 行（111・010、111・011）も使える
+  - name: btst
+    block: base
+    source: [165, 166, 564]
+    words: ["0000 reg:3 100 ea:6"]
+    fields:
+      reg: {kind: register, file: d, access: r}
+      ea:  {kind: ea, access: r,
+            modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                    {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                    {mode: absolute_w, size: b}, {mode: absolute_l, size: b}, {mode: immediate, size: b},
+                    {mode: pc_displacement, size: b}, {mode: pc_index, size: b}]}
+    asm: "btst {reg},{ea}"
+    flow: next
+    note: 'BIT NUMBER DYNAMIC, SPECIFIED IN A REGISTER（p.166）。モードは p.166 の表（#<data> と PC の行も使える）'
+  # BIT NUMBER STATIC（p.167）。ビット番号は「a second word of the instruction」（p.165）。
+  # 2 ワード目は上位 8 ビットが 0 と図（p.167、p.563）で決まっているので、BCHG と同じく words の 2 ワード目に書いた。
+  # サイズ: p.167 の表には「Long only」の脚注が無い（Dn に印が無く、「*」は (bd,PC,Xn)* の「Can be used with CPU32.」）。
+  # p.165 の Attributes「Size = (Byte, Long)」と Description「When a data register is the destination, any of the
+  # 32 bits can be specified ... When a memory location is the destination, the operation is a byte operation」から、
+  # Dn は Long、メモリーのモード（PC の行も含む）は Byte と読んだ（NOTES.md S04b）
+  - name: btst
+    block: base
+    source: [165, 167, 563]
+    words:
+      - "0000 1000 00 ea:6"
+      - "0000 0000 bitnum:8"
+    fields:
+      bitnum: {kind: unsigned}
+      ea:     {kind: ea, access: r,
+               modes: [{mode: dn, size: l}, {mode: an_indirect, size: b}, {mode: postincrement, size: b},
+                       {mode: predecrement, size: b}, {mode: an_displacement, size: b}, {mode: an_index, size: b},
+                       {mode: absolute_w, size: b}, {mode: absolute_l, size: b},
+                       {mode: pc_displacement, size: b}, {mode: pc_index, size: b}]}
+    asm: "btst #{bitnum},{ea}"
+    flow: next
+    note: 'BIT NUMBER STATIC, SPECIFIED AS IMMEDIATE DATA（p.167）。モードは p.167 の表（#<data> は使えない、PC の行は使える）'
+
+  # CHK（PDF p.173〜174）、命令の形の一覧（p.571）。（S05）
+  # Size field 11 Word、10 Long（p.174）。Attributes「Size = (Word, Long*)」「*(MC68020, MC68030, MC68040 only)」（p.173）
+  # なので、Word の行を base に、Long の行を mc68020（instructions/mc68020.yaml）に置き、SIZE を固定のビットにした。
+  # 範囲の外になると例外（vector 6）になる（p.173）が、ふだんは次の命令に進むので flow は next とした（NOTES.md S05）
+  - name: chk
+    block: base
+    source: [173, 174, 571]
+    words: ["0100 reg:3 11 0 ea:6"]
+    fields:
+      reg: {kind: register, file: d, access: r}
+      ea:  {kind: ea, access: r,
+            modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                    absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    size: w
+    asm: "chk.w {ea},{reg}"
+    flow: next
+    note: 'Size field 11 — Word（p.174）。モードは p.174 の表（data addressing）'
+
+  # CLR（PDF p.177〜178）、命令の形の一覧（p.566）。（S05）
+  # Size field 00 Byte、01 Word、10 Long（p.178）で、size_bwl と同じ値。
+  # ea は「0 → Destination」（p.177）なので w。p.178 の NOTE「In the MC68000 and MC68008 a memory location is read
+  # before it is cleared.」は、バスの動きの話で、オペランドの使い方は書くだけと読んだ（NOTES.md S05）
+  - name: clr
+    block: base
+    source: [177, 178, 566]
+    words: ["0100 0010 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: w,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "clr.{size} {ea}"
+    flow: next
+    note: 'モードは p.178 の表（data alterable）'
+
+  # CMP（PDF p.179〜180）、命令の形の一覧（p.574）。（S05）
+  # Opmode（p.179）は Byte 000、Word 001、Long 010 だけ。ビット 8 の 0 を固定のビットにし、ビット 7〜6 を size_bwl で引いた。
+  # ビット 7〜6 の 11（Opmode 011）は size_bwl に無いので、CMPA の 011 と重ならない。ビット 8 が 1 の形（CMPA の 111、
+  # p.574 の CMPM・EOR）とも重ならない
+  - name: cmp
+    block: base
+    source: [179, 180, 574]
+    words: ["1011 reg:3 0 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, {mode: an, when: {size: [w, l]}}, an_indirect, postincrement, predecrement,
+                     an_displacement, an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: d, access: r}
+    asm: "cmp.{size} {ea},{reg}"
+    flow: next
+    note: 'Dn – <ea>、Dn は変わらない（p.179）。An は「*Word and long only.」（p.180）。モードは p.180 の表'
+
+  # CMPA（PDF p.181〜182）、命令の形の一覧（p.574）。（S05）
+  # Opmode（p.182）は 011（Word）と 111（Long）だけ。ADDA と同じく、ビット 7〜6 の 11 を固定のビットにし、
+  # ビット 8 を size_wl_opmode（0 w、1 l）で引いた（値の表の source には p.182 を足していない。NOTES.md S05）
+  - name: cmpa
+    block: base
+    source: [181, 182, 574]
+    words: ["1011 reg:3 size:1 11 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_wl_opmode}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, an, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: a, access: r}
+    asm: "cmpa.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 011 — Word（ソースは long に符号拡張）、111 — Long（p.182）。An は変わらない（p.181）。モードは p.182 の表'
+
+  # CMPI（PDF p.183〜184）、命令の形の一覧（p.563）。（S05）
+  # 即値は命令の 1 ワード目のすぐ後ろ（p.184「Data immediately following the instruction.」、p.183・p.563 の図）。
+  # Byte は「the low-order byte of the immediate word」（p.184）。p.183・p.563 の図も、8-BIT BYTE DATA はビット 7〜0。
+  # PC の 2 行（(d16,PC)*、(d8,PC,Xn)*）は脚注「*PC relative addressing modes do not apply to MC68000, MC680008, or
+  # MC6801.」（p.184）なので、block: mc68020 を付けた。(bd,PC,Xn)† などの下の表の行は、もともと 68020 以降の形
+  # （modes.yaml の ext_index の形）だけが当たる
+  - name: cmpi
+    block: base
+    source: [183, 184, 563]
+    words: ["0000 1100 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      data: {kind: immediate, size_from: size}
+      ea:   {kind: ea, access: r,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l,
+                     {mode: pc_displacement, block: mc68020}, {mode: pc_index, block: mc68020}]}
+    reads: [data, ea]
+    asm: "cmpi.{size} #{data},{ea}"
+    flow: next
+    note: 'Size field 00 Byte、01 Word、10 Long（p.184）。Destination – Immediate Data、行き先は変わらない（p.183）。モードは p.184 の表'
+
+  # CMPM（PDF p.185）、命令の形の一覧（p.574）。（S05）
+  # Ax・Ay は「Specifies an address register in the postincrement addressing mode」（p.185）で、
+  # Description も「The operands are always addressed with the postincrement addressing mode」（p.185）なので、
+  # ABCD・ADDX の R/M = 1 と同じく as_mode: postincrement で書いた。どちらも読むだけ（行き先は変わらない、p.185）。
+  # ビット 5〜3 の 001 で、p.574 の EOR（ea のモードが 001、An）と同じビット列になる
+  - name: cmpm
+    block: base
+    source: [185, 574]
+    words: ["1011 ax:3 1 size:2 001 ay:3"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ay:   {kind: register, as_mode: postincrement, access: r}
+      ax:   {kind: register, as_mode: postincrement, access: r}
+    asm: "cmpm.{size} {ay},{ax}"
+    flow: next
+    note: 'Assembler Syntax「CMPM (Ay)+,(Ax)+」（p.185）。Ax は destination、Ay は source。Size field 00 Byte、01 Word、10 Long（p.185）'
+
+  # DBcc（PDF p.194〜195）、命令の形の一覧（p.572）、表 3-19（p.90）。（S05）
+  # p.194 の表は Mnemonic と Condition だけで Encoding が無く、「refer to Table 3-19」とあるので、p.90 を読み足した。
+  # p.194 の表には T と F もある（16 個）ので、表 3-19 の 16 個すべての condition で引く。
+  # 変位: 「the program counter plus the sign-extended 16-bit displacement. The value in the program counter is the
+  # address of the instruction word of the DBcc instruction plus two.」（p.194）。変位のワードは 1 ワード目のすぐ後ろ（p.195、p.572 の図）。
+  # Dn は下位 16 ビットを 1 減らす（p.194）ので rw
+  - name: "db{cc}"
+    block: base
+    source: [90, 194, 195, 572]
+    words: ["0101 cc:4 11001 reg:3"]
+    fields:
+      cc:   {kind: encoding, encoding: condition}
+      reg:  {kind: register, file: d, access: rw}
+      disp: {kind: displacement, base: 2, bits: 16, words: 1}
+    size: w
+    asm: "db{cc} {reg},{disp}"
+    flow: branch
+    note: 'Assembler Syntax「DBcc Dn,<label>」、Size = (Word)（p.194）。Register field は counter のデータレジスター（p.195）'
+
+  # DIVS の WORD（PDF p.196〜197）、命令の形の一覧（p.573）、表 2-4（p.61）。（S06）
+  # Assembler Syntax「DIVS.W < ea > ,Dn32/16 → 16r – 16q」（p.196）。Register field は常に行き先（p.197）で、
+  # 32 ビットの被除数を読み、余りと商を書く（p.196 の Description）ので rw。
+  # 使えるモード: p.197 の文は「Only data alterable addressing modes can be used as listed in the following tables」だが、
+  # p.197 の表は #<data>（111・100）と PC の行（(d16,PC)、(d8,PC,Xn)、(bd,PC,Xn) など）も使えるとしている。
+  # 表 2-4（p.61）では、これらは Alterable が「—」（Memory Indirect の PC の 2 行を除く）。
+  # 命令のページの中の食い違いで、出典の数が 1（文）対 1（表）なので、書き手は immediate・pc_displacement・pc_index を
+  # 書かなかった（NOTES.md S06）。作る順番の 5 の④の K6 で裁定し、main で直した（verification/registry/table_discrepancies.yaml）:
+  # 1e の裁定（モードの表が正しく、文の data alterable は誤り）のとおり、3 つのモードを足した
+  - name: divs
+    block: base
+    source: [61, 196, 197, 573]
+    words: ["1000 reg:3 111 ea:6"]
+    fields:
+      ea:  {kind: ea, access: r,
+            modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                    immediate, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: rw}
+    size: w
+    asm: "divs.w {ea},{reg}"
+    flow: next
+    note: 'モードは p.197 の表（data addressing。1e の裁定と④の K6）'
+
+  # DIVU の WORD（PDF p.200〜201）、命令の形の一覧（p.573）。（S06）
+  # Assembler Syntax「DIVU.W < ea > ,Dn32/16 → 16r – 16q」（p.200）。Register field は常に行き先（p.201）で rw。
+  # 使えるモード: p.201 の文「Only data addressing modes」と表が合う（#<data> と PC の行も使える）。
+  # p.201 の表は、上の表にも「MC68020, MC68030, and MC68040 only」の見出しが付いている。Assembler Syntax（p.200）は
+  # DIVU.W に「*Applies to MC68020, MC68030, MC68040, CPU32 only.」の印を付けていない（印は .L の 3 行だけ）。
+  # 出典の数（文と脚注の 2 つ、モードの表の見出しの 1 つ）で、68000 でも使える base に置いた（NOTES.md S06）
+  - name: divu
+    block: base
+    source: [200, 201, 573]
+    words: ["1000 reg:3 011 ea:6"]
+    fields:
+      ea:  {kind: ea, access: r,
+            modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                    immediate, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: rw}
+    size: w
+    asm: "divu.w {ea},{reg}"
+    flow: next
+    note: 'モードは p.201 の表（data addressing）。表の見出しの件は NOTES.md S06'
+
+  # EOR（PDF p.204〜205）、命令の形の一覧（p.574）。（S06）
+  # Opmode（p.204）は Byte 100、Word 101、Long 110 だけ。CMP と同じく、ビット 8 の 1 を固定のビットにし、
+  # ビット 7〜6 を size_bwl で引いた。ビット 7〜6 の 11（Opmode 111）は size_bwl に無いので、CMPA の 111 と重ならない。
+  # ea のモード 001（An）は使えないので、CMPM（ビット 5〜3 が 001、p.574）とも重ならない
+  - name: eor
+    block: base
+    source: [204, 205, 574]
+    words: ["1011 reg:3 1 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      reg:  {kind: register, file: d, access: r}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "eor.{size} {reg},{ea}"
+    flow: next
+    note: 'Assembler Syntax「EOR Dn, < ea >」、< ea > ⊕ Dn → < ea >（p.204）。モードは p.205 の表（data alterable）'
+
+  # EORI（PDF p.206〜207）、命令の形の一覧（p.563）。（S06）
+  # 即値は命令の 1 ワード目のすぐ後ろ（p.207「Data immediately following the instruction.」、p.206・p.563 の図）。
+  # Byte は「the low-order byte of the immediate word」（p.207）。p.206 の図も 8-BIT BYTE DATA はビット 7〜0。
+  # p.563 の図は、同じ所が「16-BIT BYTE DATA」と印刷されている（欄の境はビット 8 と 7 の間で同じ。NOTES.md S05・S06）
+  - name: eori
+    block: base
+    source: [206, 207, 563]
+    words: ["0000 1010 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      data: {kind: immediate, size_from: size}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    reads: [data, ea]
+    asm: "eori.{size} #{data},{ea}"
+    flow: next
+    note: 'Size field 00 Byte、01 Word、10 Long（p.207）。Immediate Data ⊕ Destination → Destination（p.206）。モードは p.207 の表（data alterable）'
+
+  # EORI to CCR（PDF p.208）、命令の形の一覧（p.563）。（S06）
+  # ANDI to CCR と同じく、2 ワード目は上位 8 ビットが 0 と図（p.208、p.563）で決まっているので words の 2 ワード目に書いた。
+  # 1 ワード目は EORI で ea が 111・100（#<data>）の形と同じビット列だが、EORI の modes に immediate が無いので重ならない
+  - name: eori
+    block: base
+    source: [208, 563]
+    words:
+      - "0000 1010 0011 1100"
+      - "0000 0000 data:8"
+    fields:
+      data: {kind: unsigned}
+    size: b
+    asm: "eori #{data},ccr"
+    flow: next
+    note: 'EORI to CCR。Assembler Syntax「EORI # < data > ,CCR」、Size = (Byte)（p.208）'
+
+  # EXT（PDF p.210）、命令の形の一覧（p.567）。（S06）
+  # Opmode（ビット 8〜6）で名前とサイズが変わる（010 EXT.W、011 EXT.L、111 EXTB.L。p.210）ので、値ごとに行を分けた。
+  # 111（EXTB.L）は「(MC68020, MC68030 MC68040, CPU32)」（p.210）なので mc68020（instructions/mc68020.yaml）に置いた
+  - name: ext
+    block: base
+    source: [210, 567]
+    words: ["0100 100 010 000 reg:3"]
+    fields:
+      reg: {kind: register, file: d, access: rw}
+    size: w
+    asm: "ext.w {reg}"
+    flow: next
+    note: 'Opmode 010 — Sign-extend low-order byte of data register to word（p.210）'
+  - name: ext
+    block: base
+    source: [210, 567]
+    words: ["0100 100 011 000 reg:3"]
+    fields:
+      reg: {kind: register, file: d, access: rw}
+    size: l
+    asm: "ext.l {reg}"
+    flow: next
+    note: 'Opmode 011 — Sign-extend low-order word of data register to long（p.210）'
+
+  # ILLEGAL（PDF p.211）、命令の形の一覧（p.568）。（S06）
+  # 「Forces an illegal instruction exception, vector number 4.」（p.211）なので flow は trap。Attributes は Unsized
+  - name: illegal
+    block: base
+    source: [211, 568]
+    words: ["0100 1010 1111 1100"]
+    asm: "illegal"
+    flow: trap
+
+  # JMP（PDF p.212）、命令の形の一覧（p.571）。（S06）
+  # 「Destination Address → PC」（p.212）。ea はオペランドを読み書きせず、計算したアドレスへ飛ぶので access は addr。
+  # 飛び先は ea のモードで決まり、(An) などはレジスターの値で変わるので、flow は jump_indirect とした
+  # （(xxx).W・(xxx).L・(d16,PC) のように飛び先が命令から決まるモードもあるが、flow は行で 1 つ。NOTES.md S06）
+  - name: jmp
+    block: base
+    source: [212, 571]
+    words: ["0100 1110 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: addr,
+           modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+    asm: "jmp {ea}"
+    flow: jump_indirect
+    note: 'Unsized（p.212）。モードは p.212 の表（control addressing）'
+
+  # JSR（PDF p.213）、命令の形の一覧（p.571）。（S06）
+  # 「SP – 4 → Sp; PC → (SP); Destination Address → PC」（p.213）。JMP と同じく access は addr、flow は call_indirect
+  - name: jsr
+    block: base
+    source: [213, 571]
+    words: ["0100 1110 10 ea:6"]
+    fields:
+      ea: {kind: ea, access: addr,
+           modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+    asm: "jsr {ea}"
+    flow: call_indirect
+    note: 'Unsized（p.213）。モードは p.213 の表（control addressing）'
+
+  # LEA（PDF p.214）、命令の形の一覧（p.571）。（S06）
+  # 「< ea > → An」「Loads the effective address into the specified address register.」（p.214）。ea はアドレスだけを
+  # 使うので access は addr、An は書くだけなので w。Size = (Long)（p.214）で、Assembler Syntax「LEA < ea > ,An」に
+  # サイズの字が無いので、ABCD と同じく asm に字を付けていない。
+  # ビット 11〜9 が 100 で ea が Dn（000）のとき EXTB（0100 100 111 000 rrr、p.210）と同じビット列になるが、
+  # LEA の modes に dn が無いので重ならない
+  - name: lea
+    block: base
+    source: [214, 571]
+    words: ["0100 reg:3 111 ea:6"]
+    fields:
+      ea:  {kind: ea, access: addr,
+            modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: a, access: w}
+    size: l
+    asm: "lea {ea},{reg}"
+    flow: next
+    note: 'モードは p.214 の表（control addressing）'
+
+  # LINK の WORD（PDF p.215〜216）、命令の形の一覧（p.569）。（S06）
+  # 「For word-size operation, the displacement is the sign-extended word following the operation word.」（p.215）。
+  # 変位は SP に足す 2 の補数の数（p.216「Specifies the twos complement integer to be added to the stack pointer.」）で、
+  # PC からの飛び先ではないので signed。An は (SP) に積まれ、SP を受け取る（p.215 の Operation）ので rw。
+  # Size = (Word, Long*)（p.215）で、WORD と LONG は別の形なので、CHK と同じく asm に .w・.l を付けた
+  # （Assembler Syntax「LINK An, # < displacement >」にはサイズの字が無い。NOTES.md S06）。
+  # LONG の行は「*MC68020, MC68030, MC68040 and CPU32 only.」（p.215）なので mc68020（instructions/mc68020.yaml）
+  - name: link
+    block: base
+    source: [215, 216, 569]
+    words: ["0100 1110 0101 0 reg:3"]
+    fields:
+      reg:  {kind: register, file: a, access: rw}
+      disp: {kind: signed, bits: 16, words: 1}
+    size: w
+    asm: "link.w {reg},#{disp}"
+    flow: next
+
+  # LSL, LSR（PDF p.217〜219）、命令の形の一覧（p.578 の REGISTER SHIFT、p.576 の MEMORY SHIFT）。（S07）
+  # ASL, ASR と同じ分け方: dr（ビット 8）で名前が変わるので固定のビット（p.218: 0 Shift right、1 Shift left）。
+  # i/r（ビット 5）で COUNT/REGISTER（ビット 11〜9）の読み方が変わるので固定のビット（p.218）。
+  # SIZE の 11 は size_bwl に無いので、MEMORY SHIFTS（ビット 7〜6 が 11）と重ならない
+  - name: lsl
+    block: base
+    source: [217, 218, 578]
+    words: ["1110 count:3 1 size:2 0 01 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "lsl.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の shift count。1〜7 はそのまま、0 は 8（p.218）。Size field 00 Byte、01 Word、10 Long（p.218）'
+  - name: lsl
+    block: base
+    source: [217, 218, 578]
+    words: ["1110 count:3 1 size:2 1 01 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "lsl.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — shift count を持つデータレジスター（modulo 64、p.218）'
+  - name: lsr
+    block: base
+    source: [217, 218, 578]
+    words: ["1110 count:3 0 size:2 0 01 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "lsr.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の shift count。1〜7 はそのまま、0 は 8（p.218）。Size field 00 Byte、01 Word、10 Long（p.218）'
+  - name: lsr
+    block: base
+    source: [217, 218, 578]
+    words: ["1110 count:3 0 size:2 1 01 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "lsr.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — shift count を持つデータレジスター（modulo 64、p.218）'
+  # MEMORY SHIFTS（p.219、p.576）。「The contents of memory, < ea > , can be shifted one bit only, and the operand size
+  # is restricted to a word.」（p.217）から size: w。ASL, ASR と同じく asm に字を付けていない。モードは p.219 の表
+  - name: lsl
+    block: base
+    source: [217, 219, 576]
+    words: ["1110 001 1 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "lsl {ea}"
+    flow: next
+  - name: lsr
+    block: base
+    source: [217, 219, 576]
+    words: ["1110 001 0 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "lsr {ea}"
+    flow: next
+
+  # MOVE（PDF p.220〜222）、命令の形の一覧（p.565）、図 2-1（p.42）。（S07）
+  # Size field は 01 Byte、11 Word、10 Long（p.220）で、値の表 size_move で引く（00 は無い）。
+  # 行き先は REGISTER（ビット 11〜9）、MODE（ビット 8〜6）の順（p.220、p.565）なので order: register_mode。
+  # 行き先のモードは p.221 の表（data alterable。An・#<data>・PC は「—」）、ソースのモードは p.222 の表（すべて）。
+  # p.222 の脚注「*For byte size operation, address register direct is not allowed.」は、表のどの行にも「*」が
+  # 付いていない（An の行も印なし）。書き手は、脚注は印で当たる行が決まるので、どの行にも当たらないと読み、An を
+  # サイズを限らずに書いた（文「All addressing modes can be used as listed in the following tables」とも合う。NOTES.md S07）。
+  # 作る順番の 5 の④の K4 で裁定し、main で直した（verification/registry/table_discrepancies.yaml）: 脚注の文が指すのは
+  # An の行だけ（ADD p.109 の同じ型の脚注は An に印がある）なので、An を Word と Long に限った。
+  # 読む順: 命令のページと p.565 には書かれていないので、図 2-1（p.42）の「IMMEDIATE OPERAND OR SOURCE EFFECTIVE
+  # ADDRESS EXTENSION」「DESTINATION EFFECTIVE ADDRESS EXTENSION」の並びから、ソース、行き先の順にした。
+  # 行き先に an が無いので、MOVEA（ビット 8〜6 が 001、p.565）と重ならない
+  - name: move
+    block: base
+    source: [42, 220, 221, 222, 565]
+    words: ["00 size:2 dst:6 src:6"]
+    fields:
+      size: {kind: encoding, encoding: size_move}
+      src:  {kind: ea, access: r, size_from: size,
+             modes: [dn, {mode: an, when: {size: [w, l]}}, an_indirect, postincrement, predecrement, an_displacement,
+                     an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst:  {kind: ea, order: register_mode, access: w,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    reads: [src, dst]
+    asm: "move.{size} {src},{dst}"
+    flow: next
+    note: 'Assembler Syntax「MOVE < ea > , < ea >」、Source → Destination（p.220）。An は Word と Long だけ（p.222 の脚注。④の K4。書き手の書き留めは NOTES.md S07）'
+
+  # MOVEA（PDF p.223〜224）、命令の形の一覧（p.565）。（S07）
+  # Size field は 11 Word、10 Long（p.223）で、値の表 size_movea で引く。ビット 8〜6 は 001（p.223、p.565）。
+  # Word のソースは 32 ビットに符号拡張して An に入る（p.223）。モードは p.224 の表（すべて）
+  - name: movea
+    block: base
+    source: [223, 224, 565]
+    words: ["00 size:2 reg:3 001 src:6"]
+    fields:
+      size: {kind: encoding, encoding: size_movea}
+      reg:  {kind: register, file: a, access: w}
+      src:  {kind: ea, access: r, size_from: size,
+             modes: [dn, an, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "movea.{size} {src},{reg}"
+    flow: next
+    note: 'Assembler Syntax「MOVEA < ea > ,An」、Size = (Word, Long)（p.223）'
+
+  # MOVE to CCR（PDF p.227〜228）、命令の形の一覧（p.566）。（S07）
+  # Assembler Syntax「MOVE < ea > ,CCR」、Size = (Word)（p.227）。名前にサイズの字が無いので、size キーに w を書き、
+  # asm に字を付けていない。#<data> の即値は size: w から 1 ワード。モードは p.228 の表（data addressing）。
+  # 1 ワード目のビット 15〜6（0100 0100 11）は、NEG（p.566、0100 0100 SIZE）で SIZE が 11 の形と同じ。
+  # NEG はまだ書いていないので、NEG を書くときに SIZE の値の表に 11 が入らないか確かめてほしい
+  - name: move
+    block: base
+    source: [227, 228, 566]
+    words: ["0100 0100 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+    size: w
+    asm: "move {ea},ccr"
+    flow: next
+    note: 'MOVE to CCR。Source → CCR。ソースの下位のバイトを CCR に入れ、上位のバイトは無視する（p.227）'
+
+  # MOVEM（PDF p.232〜234）、命令の形の一覧（p.571）、図 2-1（p.42）。（S07）
+  # dr（ビット 10）でオペランドの並びが変わる（0 Register to memory、1 Memory to register。p.233）ので、固定のビットにして
+  # 2 行に分けた。Size（ビット 6）は 0 Word、1 Long（p.233）で、値の表 size_movem で引く。
+  # REGISTER LIST MASK は図（p.233、p.571）で 2 ワード目にあるので words の 2 ワード目に書いた。ea の拡張ワードはその後ろ
+  # （図 2-1 の「SPECIAL OPERAND SPECIFIERS」の後ろに「SOURCE EFFECTIVE ADDRESS EXTENSION」。p.42）。
+  # マスクの対応（p.234）: control と postincrement は、ビット 15 から 0 へ A7〜A0、D7〜D0。
+  # predecrement は逆（ビット 15 から 0 へ D0〜D7、A0〜A7）で、ちょうど逆の順なので reverse_when で書いた。
+  # Assembler Syntax（p.232）にサイズの字は無いが、Size で Word と Long が変わるので、ADD と同じく movem.{size} とした。
+  # dr = 0 で ea が Dn の形は EXT.W・EXT.L（0100 1000 1s00 0rrr、p.567）と同じビット列だが、どちらの行の modes にも dn は無い
+  - name: movem
+    block: base
+    source: [42, 232, 233, 234, 571]
+    words:
+      - "0100 1 0 001 size:1 ea:6"
+      - "mask:16"
+    fields:
+      size: {kind: encoding, encoding: size_movem}
+      ea:   {kind: ea, access: w,
+             modes: [an_indirect, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+      mask: {kind: register_list,
+             files: [a7, a6, a5, a4, a3, a2, a1, a0, d7, d6, d5, d4, d3, d2, d1, d0],
+             reverse_when: {ea: [predecrement]}}
+    asm: "movem.{size} {mask},{ea}"
+    flow: next
+    note: 'dr = 0 — Register to memory。Assembler Syntax「MOVEM < list > , < ea >」（p.232）。モードは p.233 の表（control alterable と predecrement）'
+  - name: movem
+    block: base
+    source: [42, 232, 233, 234, 571]
+    words:
+      - "0100 1 1 001 size:1 ea:6"
+      - "mask:16"
+    fields:
+      size: {kind: encoding, encoding: size_movem}
+      ea:   {kind: ea, access: r,
+             modes: [an_indirect, postincrement, an_displacement, an_index, absolute_w, absolute_l,
+                     pc_displacement, pc_index]}
+      mask: {kind: register_list,
+             files: [a7, a6, a5, a4, a3, a2, a1, a0, d7, d6, d5, d4, d3, d2, d1, d0]}
+    asm: "movem.{size} {ea},{mask}"
+    flow: next
+    note: 'dr = 1 — Memory to register。Assembler Syntax「MOVEM < ea > , < list >」（p.232）。モードは p.234 の表（control と postincrement）'
+
+  # MOVEP（PDF p.235〜237）、命令の形の一覧（p.565）。（S07）
+  # Opmode（p.237）: 100 word mem→reg、101 long mem→reg、110 word reg→mem、111 long reg→mem。
+  # ビット 8 は 4 つとも 1 なので固定のビット、ビット 7 は向き（オペランドの並びが変わる）なので固定のビットにして 2 行に分け、
+  # ビット 6 を値の表 size_movep（0 w、1 l）で引く欄にした。Opmode の 0xx は表に無く、どの行にも当たらない。
+  # Address Register field は「the address register which is used in the address register indirect plus displacement
+  # addressing mode」（p.237）、Description も「the address register indirect plus 16-bit displacement addressing mode」
+  # （p.235）なので as_mode: an_displacement で書いた。図の 2 ワード目の 16-BIT DISPLACEMENT（p.237、p.565）は、
+  # an_displacement の形の disp（16 ビット、1 ワード）として読まれるので、words にも fields にも書いていない。
+  # ビット 5〜3 の 001 で、BCHG・BCLR・BSET・BTST の DYNAMIC（p.565、ea のモードが 001）と同じビット列になるが、
+  # それらの modes に an は無い
+  - name: movep
+    block: base
+    source: [235, 236, 237, 565]
+    words: ["0000 dx:3 1 0 size:1 001 ay:3"]
+    fields:
+      size: {kind: encoding, encoding: size_movep}
+      dx:   {kind: register, file: d, access: w}
+      ay:   {kind: register, as_mode: an_displacement, access: r}
+    asm: "movep.{size} {ay},{dx}"
+    flow: next
+    note: 'Opmode 100・101 — memory to register。Assembler Syntax「MOVEP (d16,Ay),Dx」、Size = (Word, Long)（p.235）'
+  - name: movep
+    block: base
+    source: [235, 236, 237, 565]
+    words: ["0000 dx:3 1 1 size:1 001 ay:3"]
+    fields:
+      size: {kind: encoding, encoding: size_movep}
+      dx:   {kind: register, file: d, access: r}
+      ay:   {kind: register, as_mode: an_displacement, access: w}
+    asm: "movep.{size} {dx},{ay}"
+    flow: next
+    note: 'Opmode 110・111 — register to memory。Assembler Syntax「MOVEP Dx,(d16,Ay)」、Size = (Word, Long)（p.235）'
+
+  # MOVEQ（PDF p.238）、命令の形の一覧（p.573）。（S07）
+  # DATA（ビット 7〜0）は命令のワードの中の 8 ビットで、「sign-extended to a long operand」（p.238 の Description と
+  # Data field）なので signed。Register field は読み込まれるデータレジスター（p.238）で w。
+  # Size = (Long)（p.238）。Assembler Syntax「MOVEQ # < data > ,Dn」にサイズの字が無いので、ABCD と同じく
+  # size キーに l を書き、asm に字を付けていない
+  - name: moveq
+    block: base
+    source: [238, 573]
+    words: ["0111 reg:3 0 data:8"]
+    fields:
+      data: {kind: signed}
+      reg:  {kind: register, file: d, access: w}
+    size: l
+    asm: "moveq #{data},{reg}"
+    flow: next
+    note: 'Immediate Data → Destination（p.238）'
+
+  # MULS の WORD（PDF p.239〜240）、命令の形の一覧（p.575）、表 2-4（p.61）。（S08）
+  # Assembler Syntax「MULS.W < ea > ,Dn16 x 16 → 32」（p.239）。Register field は行き先のデータレジスター（p.240）。
+  # 「A register operand is the low-order word ... All 32 bits of the product are saved in the destination data register.」
+  # （p.239）なので、Dn は下位のワードを読み、32 ビットを書く（rw）。
+  # 使えるモード: p.240 の文は「Only data alterable addressing modes can be used as listed in the following tables」だが、
+  # p.240 の表は #<data>（111・100）と PC の行も使えるとしている。表 2-4（p.61）では、これらは Alterable が「—」
+  # （PC の Memory Indirect の 2 行を除く）。DIVS（S06）と同じく、命令のページの中の食い違いで出典の数が 1（文）対 1（表）
+  # なので、書き手は immediate・pc_displacement・pc_index を書かなかった（NOTES.md S08）。
+  # 作る順番の 5 の④の K6 で裁定し、main で直した（verification/registry/table_discrepancies.yaml）: 1e の裁定のとおり、3 つのモードを足した
+  - name: muls
+    block: base
+    source: [61, 239, 240, 575]
+    words: ["1100 reg:3 111 ea:6"]
+    fields:
+      ea:  {kind: ea, access: r,
+            modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                    immediate, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: rw}
+    size: w
+    asm: "muls.w {ea},{reg}"
+    flow: next
+    note: 'モードは p.240 の表（data addressing。1e の裁定と④の K6）'
+
+  # MULU の WORD（PDF p.242〜243）、命令の形の一覧（p.575）。（S08）
+  # Assembler Syntax「MULU.W < ea > ,Dn16 x 16 → 32」（p.242）。Register field は行き先のデータレジスター（p.243）。
+  # MULS と同じく、Dn は下位のワードを読み、32 ビットの積を書く（p.242）ので rw。
+  # 使えるモード: p.243 の文「Only data addressing modes」と表が合う（#<data> と PC の行も使える）
+  # ビット 7〜6 の 11 は AND（p.575）の Opmode の 011・111 に当たる形だが、AND の size_bwl に 11 は無いので重ならない
+  - name: mulu
+    block: base
+    source: [242, 243, 575]
+    words: ["1100 reg:3 011 ea:6"]
+    fields:
+      ea:  {kind: ea, access: r,
+            modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                    immediate, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: rw}
+    size: w
+    asm: "mulu.w {ea},{reg}"
+    flow: next
+    note: 'モードは p.243 の表（data addressing）'
+
+  # NBCD（PDF p.245〜246）、命令の形の一覧（p.567）。（S08）
+  # 0 – Destination10 – X → Destination（p.245）なので ea は rw。Size = (Byte)「This is a byte operation only.」（p.245）。
+  # Assembler Syntax「NBCD < ea >」にサイズの字が無いので、ABCD と同じく size キーに b を書き、asm に字を付けていない。
+  # モードに An が無い（p.246）ので、ea が An の形と同じビット列の LINK の LONG（mc68020.yaml、p.567）と重ならない
+  - name: nbcd
+    block: base
+    source: [245, 246, 567]
+    words: ["0100 1000 00 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: b
+    asm: "nbcd {ea}"
+    flow: next
+    note: 'モードは p.246 の表（data alterable）'
+
+  # NEG（PDF p.247〜248）、命令の形の一覧（p.566）。（S08）
+  # Size field 00 Byte、01 Word、10 Long（p.248）で、size_bwl と同じ値。11 は size_bwl に無いので、
+  # SIZE が 11 の形と同じビット列の MOVE to CCR（0100 0100 11、p.566）と重ならない。
+  # 0 – Destination → Destination（p.247）なので ea は rw。名前の後ろのサイズは CLR と同じく neg.{size}
+  - name: neg
+    block: base
+    source: [247, 248, 566]
+    words: ["0100 0100 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "neg.{size} {ea}"
+    flow: next
+    note: 'Assembler Syntax「NEG < ea >」、Size = (Byte, Word, Long)（p.247）。モードは p.248 の表（data alterable）'
+
+  # NEGX（PDF p.249〜250）、命令の形の一覧（p.566）。（S08）
+  # Size field 00 Byte、01 Word、10 Long（p.250）で、size_bwl と同じ値。p.566 の図は欄の名前を「SIZE1」と印刷しているが、
+  # 位置（ビット 7〜6）は p.250 と同じ（NOTES.md S08）。11 は size_bwl に無いので、SIZE が 11 の形と同じビット列の
+  # MOVE from SR（0100 0000 11、mc68000.yaml、p.565）と重ならない。
+  # 0 – Destination – X → Destination（p.249）なので ea は rw
+  - name: negx
+    block: base
+    source: [249, 250, 566]
+    words: ["0100 0000 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "negx.{size} {ea}"
+    flow: next
+    note: 'Assembler Syntax「NEGX < ea >」、Size = (Byte, Word, Long)（p.249）。モードは p.250 の表（data alterable）'
+
+  # NOP（PDF p.251）、命令の形の一覧（p.569）。（S08）
+  # 図（p.251、p.569）は 0100 1110 0111 0001 で同じ。Attributes「Unsized」（p.251）なので size キーは書いていない。
+  # 「Execution continues with the instruction following the NOP instruction.」（p.251）なので flow は next
+  - name: nop
+    block: base
+    source: [251, 569]
+    words: ["0100 1110 0111 0001"]
+    asm: "nop"
+    flow: next
+
+  # NOT（PDF p.252〜253）、命令の形の一覧（p.566）。（S08）
+  # Size field 00 Byte、01 Word、10 Long（p.253）で、size_bwl と同じ値。11 は size_bwl に無いので、SIZE が 11 の形と
+  # 同じビット列の MOVE to SR（0100 0110 11、p.566。まだ書いていない）と重ならない。
+  # ~ Destination → Destination（p.252）なので ea は rw
+  - name: not
+    block: base
+    source: [252, 253, 566]
+    words: ["0100 0110 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "not.{size} {ea}"
+    flow: next
+    note: 'Assembler Syntax「NOT < ea >」、Size = (Byte, Word, Long)（p.252）。モードは p.253 の表（data alterable）'
+
+  # OR（PDF p.254〜256）、命令の形の一覧（p.573）。（S08）
+  # AND と同じく、Opmode のビット 8（向き）を固定のビットにして行を分け、ビット 7〜6 をサイズの欄にした
+  # （p.254 の Opmode の表: Byte 000/100、Word 001/101、Long 010/110）。ビット 7〜6 の 11 は size_bwl に無いので、
+  # p.573 の DIVU・DIVS の WORD（Opmode の位置が 011・111）と重ならない。
+  # 向き 1 の行は ea のモードに Dn・An が無い（p.256）ので、ビット 5〜3 が 000・001 の SBCD・PACK・UNPK（p.573）と重ならない
+  - name: or
+    block: base
+    source: [254, 255, 573]
+    words: ["1000 reg:3 0 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: d, access: rw}
+    asm: "or.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 0xx — < ea > V Dn → Dn（p.254）。Assembler Syntax「OR < ea > ,Dn」。モードは p.255 の表（data addressing）'
+  - name: or
+    block: base
+    source: [254, 256, 573]
+    words: ["1000 reg:3 1 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      reg:  {kind: register, file: d, access: r}
+      ea:   {kind: ea, access: rw,
+             modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "or.{size} {reg},{ea}"
+    flow: next
+    note: 'Opmode 1xx — Dn V < ea > → < ea >（p.254）。Assembler Syntax「OR Dn, < ea >」。モードは p.256 の表（memory alterable）'
+
+  # ORI（PDF p.257〜258）、命令の形の一覧（p.561）。（S08）
+  # 即値は命令の 1 ワード目のすぐ後ろ（p.258「Data immediately following the instruction.」、p.257・p.561 の図）。
+  # Byte は「the low-order byte of the immediate word」（p.258）。p.257・p.561 の図も、16-BIT WORD DATA と
+  # 8-BIT BYTE DATA の境はビット 8 と 7 の間（ADDI・ANDI の命令のページの図のような食い違いは無い）。
+  # ea が 111・100（#<data>）の形は ORI to CCR（S09 で書いた）・ORI to SR（p.561。まだ書いていない）と同じ
+  # ビット列だが、modes に immediate が無いので重ならない。SIZE 11 は size_bwl に無い
+  - name: ori
+    block: base
+    source: [257, 258, 561]
+    words: ["0000 0000 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      data: {kind: immediate, size_from: size}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    reads: [data, ea]
+    asm: "ori.{size} #{data},{ea}"
+    flow: next
+    note: 'Size field 00 Byte、01 Word、10 Long（p.258）。Immediate Data V Destination → Destination（p.257）。モードは p.258 の表（data alterable）'
+
+  # ORI to CCR（PDF p.259）、命令の形の一覧（p.561）。（S09）
+  # ANDI to CCR・EORI to CCR と同じく、2 ワード目は上位 8 ビットが 0 と図（p.259、p.561）で決まっているので words の 2 ワード目に書いた。
+  # 1 ワード目は ORI で ea が 111・100（#<data>）の形と同じビット列だが、ORI の modes に immediate が無いので重ならない
+  - name: ori
+    block: base
+    source: [259, 561]
+    words:
+      - "0000 0000 0011 1100"
+      - "0000 0000 data:8"
+    fields:
+      data: {kind: unsigned}
+    size: b
+    asm: "ori #{data},ccr"
+    flow: next
+    note: 'ORI to CCR。Assembler Syntax「ORI # < data > ,CCR」、Size = (Byte)（p.259）。Source V CCR → CCR（p.259）'
+
+  # PEA（PDF p.263）、命令の形の一覧（p.567）。（S09）
+  # 「SP – 4 → SP; < ea > → (SP)」「Computes the effective address and pushes it onto the stack.」（p.263）。
+  # ea はオペランドを読み書きせず、計算したアドレスを使うので access は addr（LEA と同じ）。
+  # Size = (Long)（p.263）で、Assembler Syntax「PEA < ea >」に字が無いので、LEA と同じく asm に字を付けていない。
+  # 1 ワード目（0100 1000 01 ea）は、ea が 000（Dn）なら SWAP（p.567、まだ書いていない）、001（An）なら BKPT（p.567、
+  # mc68010.yaml）と同じビット列だが、PEA の modes に dn・an が無いので重ならない
+  - name: pea
+    block: base
+    source: [263, 567]
+    words: ["0100 1000 01 ea:6"]
+    fields:
+      ea: {kind: ea, access: addr,
+           modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+    size: l
+    asm: "pea {ea}"
+    flow: next
+    note: 'モードは p.263 の表（control addressing）。SP（A7）が暗に読み書きされることは、表には書いていない'
+
+  # ROL, ROR（PDF p.264〜266）、命令の形の一覧（p.578 の REGISTER ROTATE、p.576 の MEMORY ROTATE）。（S09）
+  # ASL, ASR・LSL, LSR と同じ分け方: dr（ビット 8）で名前が変わるので固定のビット（p.265、p.266: 0 Rotate right、
+  # 1 Rotate left）。i/r（ビット 5）で COUNT/REGISTER（ビット 11〜9）の読み方が変わるので固定のビット（p.265）。
+  # SIZE の 11 は size_bwl に無いので、MEMORY ROTATE（ビット 7〜6 が 11）と重ならない
+  - name: rol
+    block: base
+    source: [264, 265, 578]
+    words: ["1110 count:3 1 size:2 0 11 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "rol.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の rotate count。1〜7 はそのまま、0 は 8（p.265）。Size field 00 Byte、01 Word、10 Long（p.265）'
+  - name: rol
+    block: base
+    source: [264, 265, 578]
+    words: ["1110 count:3 1 size:2 1 11 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "rol.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — rotate count を持つデータレジスター（modulo 64、p.265）'
+  - name: ror
+    block: base
+    source: [264, 265, 578]
+    words: ["1110 count:3 0 size:2 0 11 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "ror.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の rotate count。1〜7 はそのまま、0 は 8（p.265）。Size field 00 Byte、01 Word、10 Long（p.265）'
+  - name: ror
+    block: base
+    source: [264, 265, 578]
+    words: ["1110 count:3 0 size:2 1 11 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "ror.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — rotate count を持つデータレジスター（modulo 64、p.265）'
+  # MEMORY ROTATE（p.266、p.576）。「The contents of memory, (ROd < ea > ), can be rotated one bit only, and operand size
+  # is restricted to a word.」（p.264）から size: w。ASL, ASR と同じく asm に字を付けていない。モードは p.266 の表
+  - name: rol
+    block: base
+    source: [264, 266, 576]
+    words: ["1110 011 1 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "rol {ea}"
+    flow: next
+  - name: ror
+    block: base
+    source: [264, 266, 576]
+    words: ["1110 011 0 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "ror {ea}"
+    flow: next
+
+  # ROXL, ROXR（PDF p.267〜269）、命令の形の一覧（p.578 の REGISTER ROTATE、p.576 の MEMORY ROTATE）。（S09）
+  # ROL, ROR と同じ分け方: dr（ビット 8）は固定のビット（p.268、p.269: 0 Rotate right、1 Rotate left）。
+  # i/r（ビット 5）は固定のビット（p.268、p.269）。Size field は p.269（00 Byte、01 Word、10 Long）。
+  # SIZE の 11 は size_bwl に無いので、MEMORY ROTATE（ビット 7〜6 が 11）と重ならない
+  - name: roxl
+    block: base
+    source: [267, 268, 269, 578]
+    words: ["1110 count:3 1 size:2 0 10 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "roxl.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の rotate count。1〜7 はそのまま、0 は 8（p.268）。Size field 00 Byte、01 Word、10 Long（p.269）'
+  - name: roxl
+    block: base
+    source: [267, 268, 269, 578]
+    words: ["1110 count:3 1 size:2 1 10 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "roxl.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — rotate count を持つデータレジスター（modulo 64、p.268）'
+  - name: roxr
+    block: base
+    source: [267, 268, 269, 578]
+    words: ["1110 count:3 0 size:2 0 10 reg:3"]
+    fields:
+      count: {kind: unsigned, zero_means: 8}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "roxr.{size} #{count},{reg}"
+    flow: next
+    note: 'i/r = 0 — 即値の rotate count。1〜7 はそのまま、0 は 8（p.268）。Size field 00 Byte、01 Word、10 Long（p.269）'
+  - name: roxr
+    block: base
+    source: [267, 268, 269, 578]
+    words: ["1110 count:3 0 size:2 1 10 reg:3"]
+    fields:
+      count: {kind: register, file: d, access: r}
+      size:  {kind: encoding, encoding: size_bwl}
+      reg:   {kind: register, file: d, access: rw}
+    asm: "roxr.{size} {count},{reg}"
+    flow: next
+    note: 'i/r = 1 — rotate count を持つデータレジスター（modulo 64、p.268）'
+  # MEMORY ROTATE（p.269、p.576）。「The contents of memory, < ea > , can be rotated one bit only, and operand size is
+  # restricted to a word.」（p.267）から size: w。ROL, ROR と同じく asm に字を付けていない。モードは p.269 の表
+  - name: roxl
+    block: base
+    source: [267, 269, 576]
+    words: ["1110 010 1 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "roxl {ea}"
+    flow: next
+  - name: roxr
+    block: base
+    source: [267, 269, 576]
+    words: ["1110 010 0 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "roxr {ea}"
+    flow: next
+
+  # RTR（PDF p.272）、命令の形の一覧（p.570）。（S09）
+  # 「(SP) → CCR; SP + 2 → SP; (SP) → PC; SP + 4 → SP」（p.272）。Unsized（p.272）
+  - name: rtr
+    block: base
+    source: [272, 570]
+    words: ["0100 1110 0111 0111"]
+    asm: "rtr"
+    flow: return
+
+  # RTS（PDF p.273）、命令の形の一覧（p.570）。（S09）
+  # 「(SP) → PC; SP + 4 → SP」（p.273）。Unsized（p.273）
+  - name: rts
+    block: base
+    source: [273, 570]
+    words: ["0100 1110 0111 0101"]
+    asm: "rts"
+    flow: return
+
+  # SBCD（PDF p.274〜275）、命令の形の一覧（p.573）。（S09）
+  # ABCD と同じく、R/M（ビット 3）でオペランドの読み方が変わるので、固定のビットにして行を分けた（p.275）。
+  # R/M = 1 の Dx/Ax・Dy/Ay は「an address register for the predecrement addressing mode」（p.275）なので as_mode: predecrement。
+  # Size = (Byte)（p.274）で、Assembler Syntax に字が無いので、ABCD と同じく size: b を書き、asm に字を付けていない。
+  # 1 ワード目（1000 rrr 10000 m rrr）は OR の向き 1・Byte（p.573）で ea のモードが 000・001 の形と同じビット列だが、
+  # OR の向き 1 の modes に dn・an が無いので重ならない
+  - name: sbcd
+    block: base
+    source: [274, 275, 573]
+    words: ["1000 dy:3 10000 0 dx:3"]
+    fields:
+      dx: {kind: register, file: d, access: r}
+      dy: {kind: register, file: d, access: rw}
+    size: b
+    asm: "sbcd {dx},{dy}"
+    flow: next
+    note: 'R/M = 0 — data register to data register（p.275）。Destination10 – Source10 – X → Destination（p.274）'
+  - name: sbcd
+    block: base
+    source: [274, 275, 573]
+    words: ["1000 dy:3 10000 1 dx:3"]
+    fields:
+      dx: {kind: register, as_mode: predecrement, access: r}
+      dy: {kind: register, as_mode: predecrement, access: rw}
+    size: b
+    asm: "sbcd {dx},{dy}"
+    flow: next
+    note: 'R/M = 1 — memory to memory（p.275）。Assembler Syntax「SBCD – (Ax), – (Ay)」（p.274）'
+
+  # Scc（PDF p.276〜277）、命令の形の一覧（p.572）、表 3-19（p.90）。（S09）
+  # p.276 の表は Mnemonic と Condition だけで Encoding が無く、「refer to Table 3-19」とあるので、p.90 を読み足した
+  # （DBcc と同じ）。p.276 の表には T と F もあり、16 個は表 3-19 と同じ Mnemonic なので、16 個すべての condition で引く。
+  # Size = (Byte)（p.276）で、Assembler Syntax「Scc < ea >」に字が無いので、ABCD と同じく size: b を書き、asm に字を付けていない。
+  # ea は TRUE/FALSE のバイトを書く所（p.277）なので access は w。p.277 の NOTE「In the MC68000 and MC68008, a memory
+  # destination is read before it is written.」は、CLR と同じくバスの動きの話と読んだ。
+  # 1 ワード目（0101 cccc 11 ea）は、ea のモードが 001 なら DBcc（p.572）、111・010〜100 なら TRAPcc（p.572、まだ書いていない）
+  # と同じビット列だが、Scc の modes に an・pc_displacement・pc_index・immediate が無いので重ならない
+  - name: "s{cc}"
+    block: base
+    source: [90, 276, 277, 572]
+    words: ["0101 cc:4 11 ea:6"]
+    fields:
+      cc: {kind: encoding, encoding: condition}
+      ea: {kind: ea, access: w,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: b
+    asm: "s{cc} {ea}"
+    flow: next
+    note: 'Condition field「The binary code for one of the conditions listed in the table.」（p.277）。モードは p.277 の表（data alterable）'
+
+  # SUB（PDF p.278〜280）、命令の形の一覧（p.574）。（S10）
+  # ADD と同じく、Opmode のビット 8（向き）を固定のビットにして行を分け、ビット 7〜6 をサイズの欄にした
+  # （p.279 の Opmode の表: Byte 000/100、Word 001/101、Long 010/110）。p.278・p.574 の図は同じ並び
+  - name: sub
+    block: base
+    source: [278, 279, 574]
+    words: ["1001 reg:3 0 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, {mode: an, when: {size: [w, l]}}, an_indirect, postincrement, predecrement,
+                     an_displacement, an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: d, access: rw}
+    asm: "sub.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 0xx — Dn – <ea> → Dn（p.279）。An は「*For byte-sized operation, address register direct is not allowed.」（p.279）'
+  - name: sub
+    block: base
+    source: [278, 279, 280, 574]
+    words: ["1001 reg:3 1 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      reg:  {kind: register, file: d, access: r}
+      ea:   {kind: ea, access: rw,
+             modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "sub.{size} {reg},{ea}"
+    flow: next
+    note: 'Opmode 1xx — <ea> – Dn → <ea>（p.279）。モードは p.280 の表（memory alterable）'
+
+  # SUBA（PDF p.281〜282）、命令の形の一覧（p.574）。（S10）
+  # Opmode（ビット 8〜6）は 011（Word）と 111（Long）だけ（p.281）。ADDA と同じく、ビット 7〜6 の 11 を固定のビットにし、
+  # ビット 8 をサイズの欄にした（値の表 size_wl_opmode）。p.281・p.574 の図は同じ並び
+  - name: suba
+    block: base
+    source: [281, 282, 574]
+    words: ["1001 reg:3 size:1 11 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_wl_opmode}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, an, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      reg:  {kind: register, file: a, access: rw}
+    asm: "suba.{size} {ea},{reg}"
+    flow: next
+    note: 'Opmode 011 — Word（ソースは long に符号拡張）、111 — Long（p.281）。モードは p.282 の表'
+
+  # SUBI（PDF p.283〜284）、命令の形の一覧（p.562）。（S10）
+  # 即値は命令の 1 ワード目のすぐ後ろ（p.284「Data immediately following the instruction」、p.283・p.562 の図）。
+  # Byte の即値は、p.283・p.562 の図（2 ワード目の境がビット 8 と 7 の間）も p.284 の文「the low-order byte of the immediate
+  # word」も下位のバイトで、食い違いは無い。
+  # 1 ワード目の SIZE 11（0000 0100 11）は CHK2・CMP2 の Word（p.562）と同じビット列だが、size_bwl に 11 は無い
+  - name: subi
+    block: base
+    source: [283, 284, 562]
+    words: ["0000 0100 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      data: {kind: immediate, size_from: size}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                     absolute_w, absolute_l]}
+    reads: [data, ea]
+    asm: "subi.{size} #{data},{ea}"
+    flow: next
+    note: 'Size field 00 Byte、01 Word、10 Long（p.284）。即値は size = 00 で下位のバイト、01 で 1 ワード、10 で 2 ワード（p.284）。モードは p.284 の表（data alterable）'
+
+  # SUBQ（PDF p.285〜286）、命令の形の一覧（p.571）。（S10）
+  # An は、p.286 の表の「An*」と脚注「*Word and long only.」、p.285 の文「Only word and long operations can be used with
+  # address registers」が合うので、Word と Long に限って書いた（ADDQ は表の An に印が無く、書いていない。NOTES.md S02）。
+  # SIZE 11（0101 ddd 1 11 ea）は Scc・DBcc・TRAPcc（p.572）の位置だが、size_bwl に 11 は無い
+  - name: subq
+    block: base
+    source: [285, 286, 571]
+    words: ["0101 data:3 1 size:2 ea:6"]
+    fields:
+      data: {kind: unsigned, zero_means: 8}
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: rw,
+             modes: [dn, {mode: an, when: {size: [w, l]}}, an_indirect, postincrement, predecrement,
+                     an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "subq.{size} #{data},{ea}"
+    flow: next
+    note: 'Data は 1〜7 がそのまま、0 で 8（p.286）。モードは p.286 の表（alterable）。An では「the entire destination address register is used, despite the operation size」（p.285）'
+
+  # SUBX（PDF p.287〜288）、命令の形の一覧（p.574）。（S10）
+  # ADDX と同じく、R/M（ビット 3）でオペランドの読み方が変わるので、固定のビットにして行を分けた（p.288）。
+  # SIZE は p.288・p.574 の図とも ビット 7〜6 で、食い違いは無い。R/M = 1 の Dy/Ay・Dx/Ax は
+  # 「an address register for the predecrement addressing mode」（p.288）なので as_mode: predecrement。
+  # 1 ワード目（1001 rrr 1 ss 00 m rrr）は SUB の向き 1 で ea のモードが 000・001 の形と同じビット列だが、
+  # SUB の向き 1 の modes に dn・an は無い。ss = 11 は size_bwl に無いので SUBA の Long とも重ならない
+  - name: subx
+    block: base
+    source: [287, 288, 574]
+    words: ["1001 dy:3 1 size:2 00 0 dx:3"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      dx:   {kind: register, file: d, access: r}
+      dy:   {kind: register, file: d, access: rw}
+    asm: "subx.{size} {dx},{dy}"
+    flow: next
+    note: 'R/M = 0 — data register to data register（p.288）。Destination – Source – X → Destination（p.287）'
+  - name: subx
+    block: base
+    source: [287, 288, 574]
+    words: ["1001 dy:3 1 size:2 00 1 dx:3"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      dx:   {kind: register, as_mode: predecrement, access: r}
+      dy:   {kind: register, as_mode: predecrement, access: rw}
+    asm: "subx.{size} {dx},{dy}"
+    flow: next
+    note: 'R/M = 1 — memory to memory（p.288）。Assembler Syntax「SUBX – (Ax), – (Ay)」（p.287）'
+
+  # SWAP（PDF p.289）、命令の形の一覧（p.567）。（S10）
+  # 図（p.289、p.567）は同じ並び。Size = (Word)（p.289）で、Assembler Syntax「SWAP Dn」に字が無いので、
+  # ABCD と同じく size: w を書き、asm に字を付けていない。
+  # Register 31 – 16 ←→ Register 15 – 0（p.289）で、レジスターを読んで書くので rw。
+  # PEA（0100 1000 01 ea）で ea が Dn の形と同じビット列だが、PEA の modes に dn は無い
+  - name: swap
+    block: base
+    source: [289, 567]
+    words: ["0100 1000 0100 0 reg:3"]
+    fields:
+      reg: {kind: register, file: d, access: rw}
+    size: w
+    asm: "swap {reg}"
+    flow: next
+    note: 'Register field「Specifies the data register to swap.」（p.289）'
+
+  # TAS（PDF p.290〜291）、命令の形の一覧（p.568）。（S10）
+  # 図（p.290、p.568）は同じ並び（0100 1010 11 ea）。Size = (Byte)（p.290）で、Assembler Syntax「TAS < ea >」に字が
+  # 無いので、ABCD と同じく size: b を書き、asm に字を付けていない。
+  # Operation「Destination Tested → Condition Codes; 1 → Bit 7 of Destination」（p.290）で、読んで書くので rw。
+  # ILLEGAL（0100 1010 1111 1100、p.568）は ea が 111・100 の形と同じビット列だが、TAS の modes に immediate は無い
+  - name: tas
+    block: base
+    source: [290, 291, 568]
+    words: ["0100 1010 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: rw,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: b
+    asm: "tas {ea}"
+    flow: next
+    note: 'モードは p.291 の表（data alterable）。「The operation uses a locked or read-modify-write transfer sequence.」（p.290）'
+
+  # TRAP（PDF p.292）、命令の形の一覧（p.569）。（S10）
+  # 図（p.292、p.569）は同じ並び（0100 1110 0100 vvvv）。Attributes は Unsized（p.292）なので size キーは書いていない。
+  # 「The range of vector values is 0 – 15」（p.292）で、4 ビットの欄の値そのまま。Assembler Syntax「TRAP # < vector >」から
+  # asm に # を付けた（BKPT と同じ書き方）。「Causes a TRAP # < vector > exception」（p.292）なので flow: trap
+  - name: trap
+    block: base
+    source: [292, 569]
+    words: ["0100 1110 0100 vector:4"]
+    fields:
+      vector: {kind: unsigned}
+    asm: "trap #{vector}"
+    flow: trap
+    note: 'ベクター番号は vector + 32（p.292「adds the immediate operand (vector) of the instruction to 32」）'
+
+  # TRAPV（PDF p.295）、命令の形の一覧（p.570）。（S10）
+  # 図（p.295、p.570）は同じ（0100 1110 0111 0110）。Unsized（p.295）なので size キーは書いていない。
+  # overflow が立っていれば例外（vector 7）、立っていなければ次の命令（p.295）。TRAPcc（mc68020.yaml）と同じく flow: trap
+  - name: trapv
+    block: base
+    source: [295, 570]
+    words: ["0100 1110 0111 0110"]
+    asm: "trapv"
+    flow: trap
+
+  # TST（PDF p.296〜297）、命令の形の一覧（p.568）。（S10）
+  # 図（p.296、p.568）は同じ並び（0100 1010 size ea）。Size field 00 Byte、01 Word、10 Long（p.297）で size_bwl と同じ値。
+  # SIZE 11（0100 1010 11）は TAS・ILLEGAL（p.568）の形だが、size_bwl に 11 は無い。
+  # 使えるモード（p.297 の表と脚注）:
+  #   An* と #<data>* — 脚注「*MC68020, MC68030, MC68040, and CPU32. Address register direct allowed only for word and long.」。
+  #     どちらも 68020 以降だけ（CPU32 は範囲外、X4）なので block: mc68020。脚注の後半は「Address register direct」の話なので、
+  #     An にだけ when: {size: [w, l]} を付け、#<data> には付けていない（NOTES.md S10）。
+  #   (d16,PC)** と (d8,PC,Xn)** — 脚注「**PC relative addressing modes do not apply to MC68000, MC680008, or MC68010.」で、
+  #     CMPI と同じく pc_displacement・pc_index を block: mc68020 にした。PC の「MC68020, MC68030, and MC68040 only」の 3 行も pc_index。
+  #   (bd,An,Xn)*** の「***Can be used with CPU32.」は範囲外（X4）の話で、値には関係しない
+  - name: tst
+    block: base
+    source: [296, 297, 568]
+    words: ["0100 1010 size:2 ea:6"]
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [dn, {mode: an, when: {size: [w, l]}, block: mc68020}, an_indirect, postincrement, predecrement,
+                     an_displacement, an_index, absolute_w, absolute_l,
+                     {mode: immediate, block: mc68020},
+                     {mode: pc_displacement, block: mc68020}, {mode: pc_index, block: mc68020}]}
+    asm: "tst.{size} {ea}"
+    flow: next
+    note: 'Operation「Destination Tested → Condition Codes」（p.296）。オペランドは変わらないので access は r'
+
+  # UNLK（PDF p.298）、命令の形の一覧（p.569）。（S11）
+  # 図（p.298、p.569）は同じ並び（0100 1110 0101 1 rrr）。Register field「Specifies the address register for the
+  # instruction.」（p.298）。Operation「An → SP; (SP) → An; SP + 4 → SP」（p.298）で、An を読み、スタックから読んだ値を
+  # An に書くので access は rw。Attributes は Unsized（p.298）なので size キーは書いていない。
+  # LINK.W（0100 1110 0101 0 rrr、p.569）とはビット 3 が違うので重ならない
+  - name: unlk
+    block: base
+    source: [298, 569]
+    words: ["0100 1110 0101 1 reg:3"]
+    fields:
+      reg: {kind: register, file: a, access: rw}
+    asm: "unlk {reg}"
+    flow: next
+
+  # ANDI to SR（PDF p.456）、命令の形の一覧（p.561）。（S12）
+  # 見出しの CPU は M68000 Family（p.456）なので base。図（p.456、p.561）は同じ並び（0000 0010 0111 1100、
+  # 2 ワード目は 16-BIT WORD DATA）。2 ワード目は固定のビットの無い即値のワードなので、ANDI to CCR（2 ワード目に固定のビットがある）と違い、
+  # words には書かず、続くワードの欄 data（16 ビット、1 ワード）にした。Assembler Syntax「ANDI # < data > ,SR」、size = (word)（p.456）。
+  # 名前にサイズの字が無いので、ANDI to CCR と同じく size キーを書き、asm に字を付けていない。
+  # Operation「If Supervisor State Then Source L SR → SR ELSE TRAP」（p.456）。スーパーバイザーでなければ例外になるが、
+  # 命令の働きは SR の AND なので flow は next（table-format.md「flow の trap は ...」）。
+  # 1 ワード目は ANDI（0000 0010 SIZE EA）で SIZE が 01、ea が 111・100 の形と同じビット列だが、ANDI の modes に immediate が無い
+  - name: andi
+    block: base
+    source: [456, 561]
+    words: ["0000 0010 0111 1100"]
+    fields:
+      data: {kind: immediate, bits: 16, words: 1}
+    size: w
+    asm: "andi #{data},sr"
+    flow: next
+    note: 'ANDI to SR（特権命令）。Source ∧ SR → SR（p.456 の Operation は ∧ が L に見える字で印刷）'
+
+  # EORI to SR（PDF p.464）、命令の形の一覧（p.563）。（S12）
+  # 見出しの CPU は M68000 Family（p.464）なので base。図（p.464、p.563）は同じ並び（0000 1010 0111 1100、
+  # 2 ワード目は 16-BIT WORD DATA）。ANDI to SR と同じ書き方。Assembler Syntax「EORI # < data > ,SR」、Size = (Word)（p.464）。
+  # Operation「If Supervisor State Then Source ⊕ SR → SR ELSE TRAP」（p.464）で、flow は next。
+  # 1 ワード目は EORI（0000 1010 SIZE EA）で SIZE が 01、ea が 111・100 の形と同じビット列だが、EORI の modes に immediate が無い
+  - name: eori
+    block: base
+    source: [464, 563]
+    words: ["0000 1010 0111 1100"]
+    fields:
+      data: {kind: immediate, bits: 16, words: 1}
+    size: w
+    asm: "eori #{data},sr"
+    flow: next
+    note: 'EORI to SR（特権命令）。Source ⊕ SR → SR（p.464）'
+
+  # MOVE to SR（PDF p.473〜474）、命令の形の一覧（p.566）。（S12）
+  # 見出しの CPU は M68000 Family（p.473〜474）なので base。図（p.473、p.566）は同じ並び（0100 0110 11 EA）。
+  # Assembler Syntax「MOVE < ea > ,SR」、Size = (Word)（p.473）。MOVE to CCR（S07）と同じく size キーに w を書き、
+  # asm に字を付けていない。#<data> の即値は size: w から 1 ワード。
+  # Effective Address field「Specifies the location of the source operand. Only data addressing modes can be used」（p.474）。
+  # モードは p.474 の表で値が書かれている行（An だけ「—」）。「MC68020, MC68030, and MC68040 only」の 6 行はモード 110
+  # （an_index）と 111・011（pc_index）で、68020 以降の形はモードの表の ext_index の形が受け持つ。脚注
+  # 「*Available for the CPU32.」は範囲外（X4）の話。
+  # Operation「If Supervisor State Then Source → SR Else TRAP」（p.473）で、flow は next。
+  # 1 ワード目のビット 15〜6（0100 0110 11）は NOT（p.566、0100 0110 SIZE）で SIZE が 11 の形と同じだが、NOT の size_bwl に 11 は無い
+  - name: move
+    block: base
+    source: [473, 474, 566]
+    words: ["0100 0110 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+    size: w
+    asm: "move {ea},sr"
+    flow: next
+    note: 'MOVE to SR（特権命令）。Source → SR。The source operand is a word（p.473）'
+
+  # MOVE USP（PDF p.475）、命令の形の一覧（p.569）。（S12）
+  # 見出しの CPU は M68000 Family（p.475）なので base。図（p.475、p.569）は同じ並び（0100 1110 0110 dr REGISTER）。
+  # dr field「0—Transfer the address register to the user stack pointer. 1—Transfer the user stack pointer to the address
+  # register.」（p.475）でオペランドの並びが変わるので、table-format.md「行の分け方」に従い dr を固定のビットにして 2 行に分けた。
+  # Register field「Specifies the address register for the operation.」（p.475）。
+  # Assembler Syntax「MOVE USP,An」「MOVE An,USP」、Size = (Long)（p.475）。名前にサイズの字が無いので、
+  # size キーに l を書き、asm に字を付けていない。Operation「If Supervisor State Then USP → An or An → USP Else TRAP」（p.475）。
+  # UNLK（0100 1110 0101 1rrr）・LINK.W（0100 1110 0101 0rrr）とはビット 5〜4 で分かれる
+  - name: move
+    block: base
+    source: [475, 569]
+    words: ["0100 1110 0110 0 reg:3"]
+    fields:
+      reg: {kind: register, file: a, access: r}
+    size: l
+    asm: "move {reg},usp"
+    flow: next
+    note: 'MOVE An,USP（特権命令）。dr = 0: An → USP（p.475）'
+  - name: move
+    block: base
+    source: [475, 569]
+    words: ["0100 1110 0110 1 reg:3"]
+    fields:
+      reg: {kind: register, file: a, access: w}
+    size: l
+    asm: "move usp,{reg}"
+    flow: next
+    note: 'MOVE USP,An（特権命令）。dr = 1: USP → An（p.475）'
+
+  # ORI to SR（PDF p.481）、命令の形の一覧（p.561）。（S12）
+  # 見出しの CPU は M68000 Family（p.481）なので base。図（p.481、p.561）は同じ並び（0000 0000 0111 1100、
+  # 2 ワード目は 16-BIT WORD DATA。p.481 は「16—BIT WORD DATA」と印刷）。ANDI to SR と同じ書き方。
+  # Assembler Syntax「ORI # < data > ,SR」、Size = (Word)（p.481）。
+  # Operation「If Supervisor State Then Source V SR → SR Else TRAP」（p.481）で、flow は next。
+  # 1 ワード目は ORI（0000 0000 SIZE EA）で SIZE が 01、ea が 111・100 の形と同じビット列だが、ORI の modes に immediate が無い
+  - name: ori
+    block: base
+    source: [481, 561]
+    words: ["0000 0000 0111 1100"]
+    fields:
+      data: {kind: immediate, bits: 16, words: 1}
+    size: w
+    asm: "ori #{data},sr"
+    flow: next
+    note: 'ORI to SR（特権命令）。Source ∨ SR → SR（p.481 の Operation は ∨ が V に見える字で印刷）'
+
+  # RESET（PDF p.537）、命令の形の一覧（p.569）。（S13）
+  # 見出しの CPU は M68000 Family（p.537）なので base。図（p.537、p.569）は同じ（0100 1110 0111 0000）。
+  # Assembler Syntax「RESET」、Attributes「Unsized」（p.537）なので size キーは書いていない。
+  # Operation「If Supervisor State Then Assert RESET (RSTO, MC68040 Only) Line Else TRAP」、
+  # Description「execution continues with the next instruction」（p.537）なので flow は next
+  - name: reset
+    block: base
+    source: [537, 569]
+    words: ["0100 1110 0111 0000"]
+    asm: "reset"
+    flow: next
+    note: 'RESET（特権命令）'
+
+  # RTE（PDF p.538）、命令の形の一覧（p.570）。（S13）
+  # 見出しの CPU は M68000 Family（p.538）なので base。図（p.538、p.570）は同じ（0100 1110 0111 0011）。
+  # Assembler Syntax「RTE」、Attributes「Unsized」（p.538）。
+  # Operation「If Supervisor State Then (SP) → SR; SP + 2 → SP; (SP) → PC; SP + 4 → SP; Restore State and Deallocate
+  # Stack According to (SP) Else TRAP」（p.538）。PC をスタックから戻すので、RTS・RTR と同じく flow は return。
+  # p.538 の Format/Offset Word の図はスタックの中のワードで、命令のワードではないので words に書いていない
+  - name: rte
+    block: base
+    source: [538, 570]
+    words: ["0100 1110 0111 0011"]
+    asm: "rte"
+    flow: return
+    note: 'RTE（特権命令）'
+
+  # STOP（PDF p.539〜540）、命令の形の一覧（p.570）。（S13）
+  # 見出しの CPU は M68000 Family（p.539）なので base。図（p.539、p.570）は同じ（0100 1110 0111 0010、
+  # 2 ワード目は IMMEDIATE DATA）。p.540 はヘッダーとフッター（6-86）だけの白紙。
+  # 2 ワード目は固定のビットの無い即値のワードなので、ANDI to SR などと同じく、続くワードの欄 data（16 ビット、1 ワード）にした。
+  # 幅は図の IMMEDIATE DATA が 1 ワード（ビット 15〜0）を占めることと、Immediate field「Specifies the data to be loaded into the
+  # status register.」（p.539）から。Assembler Syntax「STOP # < data >」、Attributes「Unsized」（p.539）なので size キーは書いていない。
+  # Operation「If Supervisor State Then Immediate Data → SR; STOP Else TRAP」。Description は「advances the program counter
+  # to point to the next instruction, and stops the fetching and executing of instructions」で、トレース・割り込み・リセットの
+  # 例外で再開する（p.539）。命令の働きは SR に書いて止まることなので flow は next にした（NOTES.md S13）
+  - name: stop
+    block: base
+    source: [539, 540, 570]
+    words: ["0100 1110 0111 0010"]
+    fields:
+      data: {kind: immediate, bits: 16, words: 1}
+    asm: "stop #{data}"
+    flow: next
+    note: 'STOP（特権命令）。Immediate Data → SR; STOP（p.539）'

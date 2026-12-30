@@ -1,0 +1,57 @@
+format: 2
+
+word_types:
+  # 図 2-3 (a)（PDF p.62）MC68000、MC68008、MC68010 の短い拡張ワード
+  brief_ext:
+    source: [43, 44, 62]
+    word: "xk:1 xr:3 xs:1 000 disp:8"
+    fields:
+      xk:   {kind: encoding, encoding: index_register_kind}
+      xr:   {kind: register, file_from: xk, access: r}
+      xs:   {kind: encoding, encoding: index_size}
+      disp: {kind: signed}
+
+  # 図 2-3 (b)（PDF p.62）CPU32、MC68020、MC68030、MC68040 の短い拡張ワード。
+  # SCALE = 00 は brief_ext と同じ符号なので、scale_nonzero で 00 を除く（NOTES.md S00）
+  brief_ext_scaled:
+    source: [43, 44, 62]
+    word: "xk:1 xr:3 xs:1 scale:2 0 disp:8"
+    fields:
+      xk:    {kind: encoding, encoding: index_register_kind}
+      xr:    {kind: register, file_from: xk, access: r}
+      xs:    {kind: encoding, encoding: index_size}
+      scale: {kind: encoding, encoding: scale_nonzero}
+      disp:  {kind: signed}
+
+  # 図 2-2（PDF p.43）の長い拡張ワード（FULL EXTENSION WORD FORMAT）。
+  # I/IS（ビット 2〜0）は、表 2-2（p.45）の読み方に合わせて ip（ビット 2）と ods（ビット 1〜0）に分けた。
+  # bs、is、ip は形ごとに固定する。bds、ods は、Null（01）の形では固定し、そうでない形では欄として読む
+  full_ext:
+    source: [43, 44, 45]
+    word: "xk:1 xr:3 xs:1 scale:2 1 bs:1 is:1 bds:2 0 ip:1 ods:2"
+    fields:
+      xk:    {kind: encoding, encoding: index_register_kind}
+      xr:    {kind: register, file_from: xk, access: r}
+      xs:    {kind: encoding, encoding: index_size}
+      scale: {kind: encoding, encoding: scale}
+      bds:   {kind: encoding, encoding: displacement_size}
+      ods:   {kind: encoding, encoding: displacement_size}
+
+  # 浮動小数点の命令の 2 ワード目（FABS の図、PDF p.307。命令の形の一覧 p.590）のうち R/M = 1（<ea> to register）の形（S14）。
+  # ビット 15 と 13 は 0、ビット 14（R/M）は 1。SOURCE SPECIFIER は source data format（p.309）、
+  # DESTINATION REGISTER は行き先の浮動小数点のデータレジスター（p.309）。op（OPMODE）は行ごとに fix で固定する
+  fp_gen_ea:
+    source: [307, 308, 309]
+    word: "010 fmt:3 dst:3 op:7"
+    fields:
+      fmt: {kind: encoding, encoding: fp_format}
+      dst: {kind: register, file: fp, access: w}
+
+  # 同じ 2 ワード目のうち R/M = 0（register to register）の形（S14）。SOURCE SPECIFIER は
+  # 「If R/M = 0, specifies the source floating-point data register.」（p.309）
+  fp_gen_reg:
+    source: [307, 308, 309]
+    word: "000 src:3 dst:3 op:7"
+    fields:
+      src: {kind: register, file: fp, access: r}
+      dst: {kind: register, file: fp, access: w}

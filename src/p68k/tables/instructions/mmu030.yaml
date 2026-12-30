@@ -1,0 +1,548 @@
+format: 2
+rows:
+  # PFLUSH（MC68030 only、PDF p.486〜488）、命令の形の一覧（p.579）。
+  # 2 ワード目: 0 0 1 MODE:3 0 0 MASK:3 FC:5（p.487）。
+  # p.579 の図では MASK がビット 7〜6 で、ビット 5 が空欄。命令のページ（p.487）のとおり 7〜5 で書いた（NOTES.md S01）。
+  # MODE（p.488）: 001 Flush all entries（PFLUSHA）、100 Flush by function code only、110 Flush by function code and effective address。
+  # S01 は MODE = 110 だけを書いた。001 と 100 は S01b で、modeled-scope.md D4 に従って書いた。
+  # FC（p.488）: 10XXX 即値、01DDD データレジスター、00000 SFC、00001 DFC。
+  # 上位 2 ビットで残りのビットの読み方が変わるので、固定のビットにして 4 行に分けた。
+  # ea の access は addr（p.487 の NOTE: ea は MMU に渡すアドレスで、オペランドを読み書きしない）。S01b で r から直した。
+
+  # MODE = 001（PFLUSHA、p.486 の Assembler Syntax「PFLUSHA」）。
+  # p.488「When mode is 001, mask must be 000」「If the mode field is 001, FC field must be 00000」から、
+  # MASK と FC は固定のビット。1 ワード目の EFFECTIVE ADDRESS の欄は Assembler Syntax に出ず、
+  # PRM がこの形での値を定めていないので、modeled-scope.md D4 に従い reserved（000000）。S01b で書いた
+  - name: pflusha
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 001 00 000 00000"
+    fields:
+      ea: {kind: reserved, value: "000000"}
+    asm: "pflusha"
+    flow: next
+
+  # MODE = 100（PFLUSH FC,MASK、p.486）。1 ワード目の EFFECTIVE ADDRESS の欄は Assembler Syntax に出ず、
+  # PRM がこの形での値を定めていないので、D4 に従い reserved（000000）。FC は MODE = 110 と同じく 4 行。S01b で書いた
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-29-68000-roms-review.md の 3）:
+  # MASK は、いつも命令ワードの中の即値（p.488 の Mask field）なので、即値の書き方（p.60 の #<xxx>）で「#」を付ける
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 100 00 mask:3 10 fc:3"
+    fields:
+      ea:   {kind: reserved, value: "000000"}
+      mask: {kind: unsigned}
+      fc:   {kind: unsigned}
+    asm: "pflush #{fc},#{mask}"
+    flow: next
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 100 00 mask:3 01 fc:3"
+    fields:
+      ea:   {kind: reserved, value: "000000"}
+      mask: {kind: unsigned}
+      fc:   {kind: register, file: d, access: r}
+    asm: "pflush {fc},#{mask}"
+    flow: next
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 100 00 mask:3 00000"
+    fields:
+      ea:   {kind: reserved, value: "000000"}
+      mask: {kind: unsigned}
+    asm: "pflush sfc,#{mask}"
+    flow: next
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 100 00 mask:3 00001"
+    fields:
+      ea:   {kind: reserved, value: "000000"}
+      mask: {kind: unsigned}
+    asm: "pflush dfc,#{mask}"
+    flow: next
+
+  # MODE = 110（PFLUSH FC,MASK,<ea>、p.486）
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-29-68000-roms-review.md の 3）:
+  # MASK は、いつも命令ワードの中の即値（p.488 の Mask field）なので、即値の書き方（p.60 の #<xxx>）で「#」を付ける
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 110 00 mask:3 10 fc:3"
+    fields:
+      ea:   {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      mask: {kind: unsigned}
+      fc:   {kind: unsigned}
+    asm: "pflush #{fc},#{mask},{ea}"
+    flow: next
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 110 00 mask:3 01 fc:3"
+    fields:
+      ea:   {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      mask: {kind: unsigned}
+      fc:   {kind: register, file: d, access: r}
+    asm: "pflush {fc},#{mask},{ea}"
+    flow: next
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 110 00 mask:3 00000"
+    fields:
+      ea:   {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      mask: {kind: unsigned}
+    asm: "pflush sfc,#{mask},{ea}"
+    flow: next
+  - name: pflush
+    block: mmu030
+    source: [486, 487, 488, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001 110 00 mask:3 00001"
+    fields:
+      ea:   {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      mask: {kind: unsigned}
+    asm: "pflush dfc,#{mask},{ea}"
+    flow: next
+
+  # PLOAD（MC68030 only, MC68851、PDF p.497〜500）、命令の形の一覧（p.579）。
+  # 2 ワード目: 0 0 1 0 0 0 R/W 0 0 0 0 FC:5（p.498）。
+  # R/W（p.499）: 1 Read（PLOADR）、0 Write（PLOADW）。名前が変わるので固定のビットにして行を分けた。
+  # FC は「FC field (MC68030)」（p.500）: 10XXX 即値、01DDD データレジスター、00000 SFC、00001 DFC。
+  # 「FC field (MC68851)」（1DDDD など）は X2 の範囲外なので書いていない。
+  # ea の access は addr（p.498「The effective address field specifies the logical address whose translation is to be loaded.」、
+  # p.499 の Effective Address field の文）。S01b で r から直した（NOTES.md S01b）
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  - name: ploadr
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 1 0000 10 fc:3"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      fc: {kind: unsigned}
+    asm: "ploadr #{fc},{ea}"
+    flow: next
+  - name: ploadr
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 1 0000 01 fc:3"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      fc: {kind: register, file: d, access: r}
+    asm: "ploadr {fc},{ea}"
+    flow: next
+  - name: ploadr
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 1 0000 00000"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "ploadr sfc,{ea}"
+    flow: next
+  - name: ploadr
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 1 0000 00001"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "ploadr dfc,{ea}"
+    flow: next
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  - name: ploadw
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 0 0000 10 fc:3"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      fc: {kind: unsigned}
+    asm: "ploadw #{fc},{ea}"
+    flow: next
+  - name: ploadw
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 0 0000 01 fc:3"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      fc: {kind: register, file: d, access: r}
+    asm: "ploadw {fc},{ea}"
+    flow: next
+  - name: ploadw
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 0 0000 00000"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "ploadw sfc,{ea}"
+    flow: next
+  - name: ploadw
+    block: mmu030
+    source: [497, 498, 499, 500, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "001000 0 0000 00001"
+    fields:
+      ea: {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "ploadw dfc,{ea}"
+    flow: next
+
+  # PMOVE（MC68030 only、PDF p.501〜504）、命令の形の一覧（p.579、p.580）。S13。
+  # Assembler Syntax（p.501）: PMOVE MRn,<ea>／PMOVE <ea>,MRn／PMOVEFD <ea>,MRn。
+  # R/W（p.503、p.504）: 0 メモリー → MMU のレジスター、1 MMU のレジスター → メモリー。オペランドの並びが変わるので固定のビット。
+  # FD（p.503、p.504）: 0 flush する、1 flush しない。名前（PMOVE と PMOVEFD）が変わるので固定のビット。
+  # PMOVEFD は <ea>,MRn の形だけ（p.501）なので、R/W = 1 で FD = 1 のワードは書いていない（NOTES.md S13）。
+  # ea のモード（p.502 の表）: (An)、(d16,An)、an_index、(xxx).W、(xxx).L。
+  # MMU status register と TT の形も、p.503・p.504「Control alterable addressing modes shown for supervisor root pointer register apply.」で同じ表。
+  # サイズ（p.501 の Description）: SRP・CRP は Quad、TC と TT0・TT1 は Long、MMU status register は Word。
+  # Quad の字が読んだページに無いので、SRP・CRP・TC の行には size キーを書いていない（NOTES.md S13）
+
+  # SRP、CRP、TC（p.502 の図、p.580 の「MC68030 ONLY, SRP, CRP, AND TC REGISTERS」）
+  - name: pmove
+    block: mmu030
+    source: [501, 502, 503, 580]
+    words:
+      - "1111 0000 00 ea:6"
+      - "010 preg:3 0 0 0000 0000"
+    fields:
+      ea:   {kind: ea, access: r, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      preg: {kind: encoding, encoding: mmu_register_030}
+    asm: "pmove {ea},{preg}"
+    flow: next
+  - name: pmovefd
+    block: mmu030
+    source: [501, 502, 503, 580]
+    words:
+      - "1111 0000 00 ea:6"
+      - "010 preg:3 0 1 0000 0000"
+    fields:
+      ea:   {kind: ea, access: r, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      preg: {kind: encoding, encoding: mmu_register_030}
+    asm: "pmovefd {ea},{preg}"
+    flow: next
+  - name: pmove
+    block: mmu030
+    source: [501, 502, 503, 580]
+    words:
+      - "1111 0000 00 ea:6"
+      - "010 preg:3 1 0 0000 0000"
+    fields:
+      ea:   {kind: ea, access: w, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      preg: {kind: encoding, encoding: mmu_register_030}
+    asm: "pmove {preg},{ea}"
+    flow: next
+
+  # MMU status register（p.503 の図、p.580 の「MC68030 ONLY, MMUSR」）。FD の位置（ビット 8）は図で 0。
+  # 名前の字 mmusr は p.580 の図の見出しから（p.501〜503 の文は「MMU status register」）。Word（p.501）
+  - name: pmove
+    block: mmu030
+    source: [501, 502, 503, 580]
+    words:
+      - "1111 0000 00 ea:6"
+      - "011 000 0 000 0000 00"
+    fields:
+      ea: {kind: ea, access: r, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "pmove {ea},mmusr"
+    flow: next
+  - name: pmove
+    block: mmu030
+    source: [501, 502, 503, 580]
+    words:
+      - "1111 0000 00 ea:6"
+      - "011 000 1 000 0000 00"
+    fields:
+      ea: {kind: ea, access: w, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "pmove mmusr,{ea}"
+    flow: next
+
+  # TT0、TT1（p.504 の図、p.579 の「MC68030 ONLY, TT REGISTERS」）。Long（p.501）
+  - name: pmove
+    block: mmu030
+    source: [501, 502, 504, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "000 preg:3 0 0 0000 0000"
+    fields:
+      ea:   {kind: ea, access: r, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      preg: {kind: encoding, encoding: mmu_tt_register_030}
+    size: l
+    asm: "pmove {ea},{preg}"
+    flow: next
+  - name: pmovefd
+    block: mmu030
+    source: [501, 502, 504, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "000 preg:3 0 1 0000 0000"
+    fields:
+      ea:   {kind: ea, access: r, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      preg: {kind: encoding, encoding: mmu_tt_register_030}
+    size: l
+    asm: "pmovefd {ea},{preg}"
+    flow: next
+  - name: pmove
+    block: mmu030
+    source: [501, 502, 504, 579]
+    words:
+      - "1111 0000 00 ea:6"
+      - "000 preg:3 1 0 0000 0000"
+    fields:
+      ea:   {kind: ea, access: w, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      preg: {kind: encoding, encoding: mmu_tt_register_030}
+    size: l
+    asm: "pmove {preg},{ea}"
+    flow: next
+
+  # PTEST（MC68030 only、PDF p.517〜521）。書き手は、2 ワード目の欄の境が命令のページの図（p.520）、FC field の文（p.521）、
+  # 命令の形の一覧（p.581）で 3 とおりに違うので書かずに残した（NOTES.md S01）。作る順番の 5 で、1d の裁定
+  # （verification/registry/prm_discrepancies.yaml の figure:bits:PTEST:581:4。REGISTER はビット 7〜5、FC はビット 4〜0）
+  # に従って main で書いた（S01 のときにユーザーが決めたとおり。表は PRM のどの図とも違う形。命令の形の一覧の
+  # 「MC68030 ONLY」の図（p.581）も読んだ）。
+  # 2 ワード目: 1 0 0 LEVEL(12〜10) R/W(9) A(8) REGISTER(7〜5) FC(4〜0)。
+  # R/W（p.520）: 1 Read（PTESTR）、0 Write（PTESTW）。名前が変わるので固定のビットにして行を分けた。
+  # A（p.520）: 0 はアドレスレジスターを返さない（Register field は 0、p.521）、1 は Register field の An に返す
+  # （Assembler Syntax の「,An」、p.517）。オペランドが変わるので固定のビットにして行を分けた。Level が 0 で A が 0 でない
+  # ワードは F-line の例外（p.520）なので、A = 1 の行の level は値の表 ptest_level_nonzero（1〜7）で引く。
+  # FC（p.521）: 10XXX 即値、01DDD データレジスター、00000 SFC、00001 DFC。PLOAD と同じく固定のビットで行を分けた。
+  # 使えるモードは p.520 の表で値が書かれている行（control alterable）。ea はアドレスだけを使う（p.517「The effective
+  # address is the address to test.」）ので addr。An は最後に調べた記述子のアドレスを書く（p.520）ので w
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 0 000 10 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+      fc:    {kind: unsigned}
+    asm: "ptestr #{fc},{ea},#{level}"
+    flow: next
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 0 000 01 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+      fc:    {kind: register, file: d, access: r}
+    asm: "ptestr {fc},{ea},#{level}"
+    flow: next
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 0 000 00000"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+    asm: "ptestr sfc,{ea},#{level}"
+    flow: next
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 0 000 00001"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+    asm: "ptestr dfc,{ea},#{level}"
+    flow: next
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 1 an:3 10 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      fc:    {kind: unsigned}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestr #{fc},{ea},#{level},{an}"
+    flow: next
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 1 an:3 01 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      fc:    {kind: register, file: d, access: r}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestr {fc},{ea},#{level},{an}"
+    flow: next
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 1 an:3 00000"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestr sfc,{ea},#{level},{an}"
+    flow: next
+  - name: ptestr
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 1 1 an:3 00001"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestr dfc,{ea},#{level},{an}"
+    flow: next
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 0 000 10 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+      fc:    {kind: unsigned}
+    asm: "ptestw #{fc},{ea},#{level}"
+    flow: next
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 0 000 01 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+      fc:    {kind: register, file: d, access: r}
+    asm: "ptestw {fc},{ea},#{level}"
+    flow: next
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 0 000 00000"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+    asm: "ptestw sfc,{ea},#{level}"
+    flow: next
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 0 000 00001"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: unsigned}
+    asm: "ptestw dfc,{ea},#{level}"
+    flow: next
+  # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 6）:
+  # 即値の機能コード（FC field の 10XXX）は、構文の行の #<level> や #<data> と同じ流儀で「#」を付ける
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 1 an:3 10 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      fc:    {kind: unsigned}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestw #{fc},{ea},#{level},{an}"
+    flow: next
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 1 an:3 01 fc:3"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      fc:    {kind: register, file: d, access: r}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestw {fc},{ea},#{level},{an}"
+    flow: next
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 1 an:3 00000"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestw sfc,{ea},#{level},{an}"
+    flow: next
+  - name: ptestw
+    block: mmu030
+    source: [517, 520, 521, 581]
+    words:
+      - "1111 0000 00 ea:6"
+      - "100 level:3 0 1 an:3 00001"
+    fields:
+      ea:    {kind: ea, access: addr, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      level: {kind: encoding, encoding: ptest_level_nonzero}
+      an:    {kind: register, file: a, access: w}
+    asm: "ptestw dfc,{ea},#{level},{an}"
+    flow: next

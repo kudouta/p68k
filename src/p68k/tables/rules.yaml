@@ -1,0 +1,22 @@
+format: 2
+
+# Bcc の 8 ビットの変位の特別な値（PDF p.129 の Description、p.130 の図と Instruction Fields）。
+# $00: 16 ビットの変位（命令のすぐ後ろのワード）。$FF: 32 ビットの変位（命令のすぐ後ろのロングワード）。
+# Attributes「Size = (Byte, Word, Long*)」「*(MC68020, MC68030, and MC68040 only)」（p.129）から、
+# $FF の読み方は MC68020 以降のバージョンだけに書いた。
+# MC68000 のバージョンは、書き手は書かなかった（NOTES.md S03）。作る順番の 5 の④の K1 で裁定し、main で足した
+# （verification/registry/table_discrepancies.yaml）: $00 は CPU を区別せず 16 ビットの変位（p.130、p.159、p.164）。
+# $FF の 32 ビットの変位は Long のサイズの読みで、Long は MC68020 以降だけなので、68000 の $FF はふつうの
+# 8 ビットの変位（-1）として読む
+# S00f で size を足した。Attributes「Size = (Byte, Word, Long*)」と Description の
+# 「a 16-bit displacement (the word immediately following the instruction)」
+# 「the 32-bit displacement (long word immediately following the instruction)」から、
+# $00 の読み方（16 ビット）は Word の w、$FF の読み方（32 ビット）は Long の l。
+# 規則を使う BRA（p.159）と BSR（p.163）の Attributes と Description も同じなので、その 2 ページを source に足した（NOTES.md S00f）
+# MC68000 のバージョンの $00 の size は、書き手の表にバージョンが無いので、main で足した（2026-11-28 にユーザーが決めた）:
+# K1 のとおり $00 は CPU を区別しない 16 ビットの変位で、S00f の読みでは 16 ビットの読み方は Word の w
+bcc_displacement:
+  source: [129, 130, 159, 163]
+  versions:
+    mc68000: {"00000000": {extension: 16, size: w}}
+    mc68020: {"00000000": {extension: 16, size: w}, "11111111": {extension: 32, size: l}}

@@ -1,0 +1,241 @@
+format: 2
+
+# 表 2-1（PDF p.44）の D/A。図 2-2（p.43）、図 2-3（p.62）の拡張ワードのビット 15
+index_register_kind:
+  source: [43, 44, 62]
+  values: {"0": d, "1": a}
+
+# 表 2-1（PDF p.44）の W/L
+index_size:
+  source: [43, 44, 62]
+  values: {"0": w, "1": l}
+
+# 表 2-1（PDF p.44）の Scale
+scale:
+  source: [43, 44, 62]
+  values: {"00": "1", "01": "2", "10": "4", "11": "8"}
+
+# 表 2-1（PDF p.44）の Scale のうち 00 を除いたもの。
+# 68020 以降の短い拡張ワード（図 2-3 (b)、p.62）用。00 は 68000 の形（図 2-3 (a)）と同じ符号なので、
+# base のブロックの形と重ならないように除いている（NOTES.md S00 を参照）
+scale_nonzero:
+  source: [44, 62]
+  values: {"01": "2", "10": "4", "11": "8"}
+
+# 表 2-1（PDF p.44）の BD SIZE のうち Word と Long、表 2-2（PDF p.45）の外側の変位の Word と Long。
+# 00（Reserved）は載せない（未定義）。01（Null）は形の固定のビットで書く
+displacement_size:
+  source: [44, 45]
+  values: {"10": w, "11": l}
+
+# ADD の Opmode（PDF p.109）の Byte・Word・Long の下 2 ビット（000/100、001/101、010/110）。
+# ビット 8（向き）は行の固定のビットにしている。字は p.108 の Size = (Byte, Word, Long) の頭文字（NOTES.md S02）。
+# ADDQ の Size field（p.116）、ADDX の Size field（p.118）、AND の Opmode（p.119）も同じ値（00 Byte、01 Word、10 Long）
+size_bwl:
+  source: [108, 109, 116, 118, 119]
+  values: {"00": b, "01": w, "10": l}
+
+# ADDA の Opmode（PDF p.111）011（Word）と 111（Long）のビット 8。ビット 7〜6 の 11 は行の固定のビットにしている
+size_wl_opmode:
+  source: [111]
+  values: {"0": w, "1": l}
+
+# MOVE の Size field（PDF p.220）: 01 Byte、11 Word、10 Long（S07）。00 は無い
+size_move:
+  source: [220]
+  values: {"01": b, "11": w, "10": l}
+
+# MOVEA の Size field（PDF p.223）: 11 Word、10 Long（S07）
+size_movea:
+  source: [223]
+  values: {"11": w, "10": l}
+
+# MOVEM の Size field（PDF p.233）: 0 Word、1 Long（S07）
+size_movem:
+  source: [233]
+  values: {"0": w, "1": l}
+
+# MOVEP の Opmode（PDF p.237）のビット 6: 100・110 は word、101・111 は long（S07）。
+# ビット 8（1）とビット 7（向き）は行の固定のビットにしている
+size_movep:
+  source: [237]
+  values: {"0": w, "1": l}
+
+# CAS の Size field（PDF p.171）: 01 Byte、10 Word、11 Long（S05）
+size_cas:
+  source: [171]
+  values: {"01": b, "10": w, "11": l}
+
+# CAS2 の Size field（PDF p.172）: 10 Word、11 Long（S05）
+size_cas2:
+  source: [172]
+  values: {"10": w, "11": l}
+
+# CAS2 の D/A1・D/A2（PDF p.172）: 0 データレジスター、1 アドレスレジスター（S05）。
+# CHK2 の D/A（p.176）、CMP2 の D/A（p.187）も同じ値
+register_kind:
+  source: [172, 176, 187]
+  values: {"0": d, "1": a}
+
+# MOVEC の Control Register field（PDF p.477）の表のうち「MC68010/MC68020/MC68030/MC68040/CPU32」の見出しの 4 つ（S12）。
+# 表の Hex（3 桁の 16 進）を 12 ビットに直した。字は表の括弧の中の略称。
+# 表の脚注 1「Any other code causes an illegal instruction exception」なので、表に無い値は未定義のまま
+control_register_mc68010:
+  source: [477]
+  values:
+    "000000000000": sfc
+    "000000000001": dfc
+    "100000000000": usp
+    "100000000001": vbr
+
+# MOVEC の Control Register field（PDF p.477）の表のうち「MC68020/MC68030/MC68040」の見出しの 4 つ（S12）。
+# CAAR（802）は脚注 2「For the MC68020 and MC68030 only.」。「MC68040/MC68LC040」「MC68EC040 only」の見出しの値は、
+# 68040 が範囲外（modeled-scope.md X3）なので書いていない（NOTES.md S12）
+control_register_mc68020:
+  source: [477]
+  values:
+    "000000000010": cacr
+    "100000000010": caar
+    "100000000011": msp
+    "100000000100": isp
+
+# PMOVE（MC68030 only）の SRP、CRP、TC の形の P-Register field（PDF p.503）: 000 TC、010 SRP、011 CRP（S13）。
+# 字は p.502 の図の見出し「SRP, CRP, and TC Registers」の略称を小文字にした。どの略称がどの値かは、
+# p.503 の名前（Translation Control Register、Supervisor Root Pointer、CPU Root Pointer）と p.501 の Description から読んだ
+mmu_register_030:
+  source: [501, 502, 503]
+  values: {"000": tc, "010": srp, "011": crp}
+
+# PMOVE（MC68030 only）の TT の形の P-Register field（PDF p.504）: 010 TT0、011 TT1（S13）。
+# 字は p.501 の「transparent translation registers (TT0 and TT1)」から
+mmu_tt_register_030:
+  source: [501, 504]
+  values: {"010": tt0, "011": tt1}
+
+# PTEST（MC68030 only）の Level field で、A field が 1 の形に使える値（PDF p.520「When this field contains 0, the A field
+# and the register field must also be 0. The instruction takes an F-line exception when the level field is 0 and the A field
+# is not 0.」）。作る順番の 5 で、1d の裁定（figure:bits:PTEST:581:4）に従って PTEST を main で書いたときに足した。
+# 字は level の数（Assembler Syntax「# < level >」、p.517）
+ptest_level_nonzero:
+  source: [517, 520]
+  values: {"001": "1", "010": "2", "011": "3", "100": "4", "101": "5", "110": "6", "111": "7"}
+
+# FABS の Source Specifier field の R/M = 1 のときの source data format（PDF p.309）（S14）:
+# 000 L、001 S、010 X、011 P、100 W、101 D、110 B。字は括弧の中の字を小文字にした。111 は無い。
+# 011（P）の脚注「*This encoding will cause an unimplemented data type exception in the MC68040 ...」は 68040 の話（X3）
+fp_format:
+  source: [309]
+  values: {"000": l, "001": s, "010": x, "011": p, "100": w, "101": d, "110": b}
+
+# FBcc の Size field（PDF p.326）（S15）: 「If Format = 0, then the displacement is 16 bits」「If Format = 1, then the
+# displacement is 32 bits.」。字は Attributes「Size = (Word, Long)」（p.325）の頭文字
+size_fbcc:
+  source: [325, 326]
+  values: {"0": w, "1": l}
+
+# FMOVE（REGISTER—TO—MEMORY）の Destination Format field（PDF p.380）のうち、パック以外の 6 つ（S18）:
+# 000 L、001 S、010 X、100 W、101 D、110 B。字は括弧の中の字を小文字にした。
+# 011（P{#k}）と 111（P{Dn}）は k-factor の読み方が変わるので、行の固定のビットにしていて、この表には入れていない
+fp_dest_format:
+  source: [380]
+  values: {"000": l, "001": s, "010": x, "100": w, "101": d, "110": b}
+
+# FMOVE（System Control Register）の Register Select field（PDF p.384）のうち 100 Floating-Point Control Register（S18）。
+# 字は Assembler Syntax「FMOVE.L < ea > ,FPCR」（p.382）の FPCR を小文字にした。
+# 010（Floating-Point Status Register）と 001（Floating-Point Instruction Address Register）は、略称が読んだページに
+# 無いので書いていない（NOTES.md S18）
+# 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+# 010・001 は、p.384 の Register Select field の符号のとおり。略称は、1 章の 1.2（p.15）の MC68881/MC68882 の
+# 浮動小数点のレジスターの一覧「Floating-Point Status Register (FPSR)」「Floating-Point Instruction Address Register (FPIAR)」
+fp_control_register:
+  source: [15, 382, 384]
+  values: {"100": fpcr, "010": fpsr, "001": fpiar}
+
+# FMOVEM（制御レジスター）の Register List field（PDF p.395）で、2 つ以上のレジスターを選んだ値。
+# ビット 12 FPCR、11 FPSR、10 FPIAR（p.395 の表）。1 つだけを選んだ値は、p.393「if a single register is selected,
+# the opcode generated is the same as for the FMOVE single system control register instruction」のとおり FMOVE の行が
+# 受け持つ。000 は「At least one register must be specified.」（p.395）で未定義。字は p.15 の略称を / でつないだ。
+# 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）
+fp_control_list:
+  source: [15, 393, 395]
+  values: {"011": fpsr/fpiar, "101": fpcr/fpiar, "110": fpcr/fpsr, "111": fpcr/fpsr/fpiar}
+
+# 表 3-19（PDF p.90）Conditional Tests
+condition:
+  source: [90]
+  values:
+    "0000": t
+    "0001": f
+    "0010": hi
+    "0011": ls
+    "0100": cc
+    "0101": cs
+    "0110": ne
+    "0111": eq
+    "1000": vc
+    "1001": vs
+    "1010": pl
+    "1011": mi
+    "1100": ge
+    "1101": lt
+    "1110": gt
+    "1111": le
+
+# 表 3-19（PDF p.90）から、脚注「*Not available for the Bcc instruction.」の T と F を除いたもの
+condition_bcc:
+  source: [90]
+  values:
+    "0010": hi
+    "0011": ls
+    "0100": cc
+    "0101": cs
+    "0110": ne
+    "0111": eq
+    "1000": vc
+    "1001": vs
+    "1010": pl
+    "1011": mi
+    "1100": ge
+    "1101": lt
+    "1110": gt
+    "1111": le
+
+# 表 3-23（PDF p.102）Floating-Point Conditional Tests の Predicate
+fp_condition:
+  source: [102]
+  values:
+    # IEEE Nonaware Tests
+    "000001": eq
+    "001110": ne
+    "010010": gt
+    "011101": ngt
+    "010011": ge
+    "011100": nge
+    "010100": lt
+    "011011": nlt
+    "010101": le
+    "011010": nle
+    "010110": gl
+    "011001": ngl
+    "010111": gle
+    "011000": ngle
+    # IEEE Aware Tests（EQ と NE は上と同じ値）
+    "000010": ogt
+    "001101": ule
+    "000011": oge
+    "001100": ult
+    "000100": olt
+    "001011": uge
+    "000101": ole
+    "001010": ugt
+    "000110": ogl
+    "001001": ueq
+    "000111": or
+    "001000": un
+    # Miscellaneous Tests
+    "000000": f
+    "001111": t
+    "010000": sf
+    "011111": st
+    "010001": seq
+    "011110": sne

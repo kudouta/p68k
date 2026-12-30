@@ -1,0 +1,24 @@
+format: 2
+
+# 表 2-3（PDF p.60）Immediate Operand Location の Byte、Word、Long Word。
+# 字は、p.59 の (xxx).W・(xxx).L、p.64 の MOVE.B・A6.L から。
+# S14 で、表 2-3 の Single-Precision（2 ワード）、Double-Precision（4 ワード）、Extended-Precision（6 ワード）を足した。
+# 字は FABS の Source Specifier field（p.309）の (S)・(D)・(X)。bits は、占めるワードすべてに値が入ると読んだ
+# （表 2-3 は「In two/four/six extension words.」とだけ書く。NOTES.md S14）。
+# Packed-Decimal Real（字 P、p.309）は、p.60 の「NUMBER OF EXTENSION WORDS: 1,2,4, OR 6, EXCEPT FOR PACKED DECIMAL
+# REAL OPERANDS」と表 2-3 の「In six extension words.」が食い違うので values には書いていない（NOTES.md S00、S14）。
+# S15 で、書式に足された pending に p を書いた（字は p.309 にあるが、値の幅とワードの数を決められない。NOTES.md S15）
+# 2026-11-29 のユーザーの裁定（Muse さんのレビュー 2026-11-29-68000-roms-review.md の 2。案どおり）で、main の側で
+# p を values に移した: 表 2-3 の「In six extension words.」と、形式の定義（p.26 の「three long words」、p.74 の
+# 「96 bits, 12 bytes」）が一致する。2.2.18 の本文の「one or two extension words」は表に譲る一般化で、図の注は
+# パック形式を数の列挙から外すだけで、ほかのワード数を述べていない。裁定の結果は書き手に渡さない
+sizes:
+  source: [26, 59, 60, 64, 74, 309]
+  values:
+    b: {bits: 8, words: 1}
+    w: {bits: 16, words: 1}
+    l: {bits: 32, words: 2}
+    s: {bits: 32, words: 2}
+    d: {bits: 64, words: 4}
+    x: {bits: 96, words: 6}
+    p: {bits: 96, words: 6}

@@ -1,0 +1,6 @@
+format: 2
+# 架空の規則の表（解釈器のテスト用）
+disp_zz:
+  source: [907]
+  versions:
+    wide: {"00000000": {extension: 16, size: k}, "11111111": {extension: 32, size: m}}

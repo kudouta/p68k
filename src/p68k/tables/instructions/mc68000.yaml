@@ -1,0 +1,22 @@
+format: 2
+rows:
+  # MOVE from SR（PDF p.229）、命令の形の一覧（p.565）。（S07）
+  # 見出しの CPU は MC68000, MC68008（p.229）だけなので、68000 だけが並べるブロックとして、このセッションで決めた
+  # mc68000 に置いた（base に置くと core_68030 でも読まれる。NOTES.md S07）。
+  # Assembler Syntax「MOVE SR, < ea >」、Size = (Word)（p.229）。名前にサイズの字が無いので、size キーに w を書き、
+  # asm に字を付けていない。モードは p.229 の表（data alterable。MC68020 以降の行は無い）。
+  # NOTE「Memory destination is read before it is written to.」（p.229）は、CLR（S05）と同じくバスの動きの話と読み、
+  # access は w にした。
+  # 1 ワード目のビット 15〜6（0100 0000 11）は、NEGX（p.566、0100 0000 SIZE1）で SIZE が 11 の形と同じ。
+  # NEGX はまだ書いていないので、NEGX を書くときに SIZE の値の表に 11 が入らないか確かめてほしい
+  - name: move
+    block: mc68000
+    source: [229, 565]
+    words: ["0100 0000 11 ea:6"]
+    fields:
+      ea: {kind: ea, access: w,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: w
+    asm: "move sr,{ea}"
+    flow: next
+    note: 'MOVE from SR（MC68000, MC68008）。SR → Destination（p.229）'

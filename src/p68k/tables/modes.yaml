@@ -1,0 +1,478 @@
+format: 2
+
+# 2.2.1（PDF p.46）、表 2-4（p.61）
+dn:
+  source: [46, 61]
+  mode: "000"
+  register: reg
+  forms:
+    - block: base
+      syntax: "d{reg}"
+
+# 2.2.2（PDF p.46）、表 2-4（p.61）
+an:
+  source: [46, 61]
+  mode: "001"
+  register: reg
+  forms:
+    - block: base
+      syntax: "a{reg}"
+
+# 2.2.3（PDF p.46）、表 2-4（p.61）
+an_indirect:
+  source: [46, 61]
+  mode: "010"
+  register: reg
+  forms:
+    - block: base
+      syntax: "(a{reg})"
+
+# 2.2.4（PDF p.47）、表 2-4（p.61）
+postincrement:
+  source: [47, 61]
+  mode: "011"
+  register: reg
+  forms:
+    - block: base
+      syntax: "(a{reg})+"
+
+# 2.2.5（PDF p.48）、表 2-4（p.61）
+predecrement:
+  source: [48, 61]
+  mode: "100"
+  register: reg
+  forms:
+    - block: base
+      syntax: "-(a{reg})"
+
+# 2.2.6（PDF p.49）、表 2-4（p.61）
+an_displacement:
+  source: [49, 61]
+  mode: "101"
+  register: reg
+  forms:
+    - block: base
+      fields:
+        disp: {kind: signed, bits: 16, words: 1}
+      syntax: "({disp},a{reg})"
+
+# 2.2.7〜2.2.10（PDF p.50〜53）、表 2-4（p.61）、図 2-2（p.43）、表 2-1（p.44）、表 2-2（p.45）、
+# 図 2-3（p.62）、2.5（p.63）、2.5.1〜2.5.2（p.65〜68）。
+# 長い拡張ワードの形は、BS（ベースの抑止）、BD SIZE が Null か、IS と I/IS（表 2-2）の組で分けた。
+# 抑止された要素と Null の変位は、構文から外している（p.63「When an element is suppressed, it has an effective value of zero」）
+an_index:
+  source: [43, 44, 45, 50, 51, 52, 53, 61, 62, 63, 65, 66, 67, 68]
+  mode: "110"
+  register: reg
+  forms:
+    # 短い拡張ワード（図 2-3 (a)）
+    - block: base
+      words: [{type: brief_ext}]
+      syntax: "({disp},a{reg},{xr}.{xs})"
+    # 短い拡張ワード（図 2-3 (b)）。SCALE が 00 のものは上の形に当たる
+    - block: ext_index
+      words: [{type: brief_ext_scaled}]
+      syntax: "({disp},a{reg},{xr}.{xs}*{scale})"
+
+    # ---- 長い拡張ワード: BS = 0、BD SIZE = 01（Null） ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "(a{reg},{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([a{reg},{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([a{reg},{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "1", ods: "01"}}]
+      syntax: "([a{reg}],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "1"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([a{reg}],{xr}.{xs}*{scale},{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "(a{reg})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([a{reg}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([a{reg}],{od})"
+
+    # ---- 長い拡張ワード: BS = 0、BD SIZE = 10 か 11 ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "({bd},a{reg},{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},a{reg},{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "0"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},a{reg},{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "1", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},a{reg}],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "1"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},a{reg}],{xr}.{xs}*{scale},{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "({bd},a{reg})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},a{reg}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", ip: "0"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},a{reg}],{od})"
+
+    # ---- 長い拡張ワード: BS = 1、BD SIZE = 01（Null） ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "({xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "1", ods: "01"}}]
+      syntax: "([],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "1"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([],{xr}.{xs}*{scale},{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "()"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([],{od})"
+
+    # ---- 長い拡張ワード: BS = 1、BD SIZE = 10 か 11 ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "({bd},{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "0"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "1", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd}],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "1"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd}],{xr}.{xs}*{scale},{od})"
+    # BR・Xn が抑止され bd だけが残る、間接なしの形は「Absolute Addressing Mode」（2.5.1 の表、p.65）。
+    # 実効アドレスは bd そのもの（符号拡張、p.51）なので address（S00d）
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: signed, size_from: bds, address: true}
+      syntax: "({bd})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", ip: "0"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd}],{od})"
+
+# 2.2.11（PDF p.54）、表 2-4（p.61）。PC の値は拡張ワードのアドレス（p.54）なので、起点は extension（S00c）
+# オペランドのアドレスは PC と変位の和だけ（p.54「The address of the operand is the sum of the address in the PC and
+# the sign-extended 16-bit displacement」、EA = (PC) + d16）なので address（S00e）
+pc_displacement:
+  source: [54, 61]
+  mode: "111"
+  register: "010"
+  forms:
+    - block: base
+      fields:
+        disp: {kind: displacement, base: extension, bits: 16, words: 1, address: true}
+      syntax: "({disp},pc)"
+
+# 2.2.16（PDF p.59）、表 2-4（p.61）。16 ビットのアドレスを 32 ビットに符号拡張する（p.59）
+# 拡張ワードの値がオペランドのアドレス（p.59「the address of the operand is in the extension word」、GENERATION: EA GIVEN）なので address（S00d）
+absolute_w:
+  source: [59, 61]
+  mode: "111"
+  register: "000"
+  forms:
+    - block: base
+      fields:
+        addr: {kind: signed, bits: 16, words: 1, address: true}
+      syntax: "({addr}).w"
+
+# 2.2.12〜2.2.15（PDF p.55〜58）、表 2-4（p.61）、図 2-2（p.43）、表 2-1（p.44）、表 2-2（p.45）、
+# 図 2-3（p.62）、2.5（p.63）、2.5.1〜2.5.2（p.65〜68）。（S00b）
+# 形の分け方は an_index と同じ。PC の値は（最初の）拡張ワードのアドレス（p.55〜58、p.63）。
+# BS = 1 の形は、p.56〜58 の「The user must supply the assembler notation ZPC」に従い、PC の位置に zpc を書く。
+# 抑止された索引と Null の変位は、an_index と同じく構文から外している（p.63）
+# 変位の起点（S00c）: PC に足される変位（短い拡張ワードの disp と、BS = 0 の bd）は displacement、base: extension。
+# PC が使われない BS = 1（ZPC）の bd と、間接で読んだ値に足される od は signed のまま
+pc_index:
+  source: [43, 44, 45, 55, 56, 57, 58, 61, 62, 63, 65, 66, 67, 68]
+  mode: "111"
+  register: "011"
+  forms:
+    # 短い拡張ワード（図 2-3 (a)）。PC の値は拡張ワードのアドレス（p.55）
+    - block: base
+      words: [{type: brief_ext}]
+      fields:
+        disp: {kind: displacement, base: extension}
+      syntax: "({disp},pc,{xr}.{xs})"
+    # 短い拡張ワード（図 2-3 (b)）。SCALE が 00 のものは上の形に当たる
+    - block: ext_index
+      words: [{type: brief_ext_scaled}]
+      fields:
+        disp: {kind: displacement, base: extension}
+      syntax: "({disp},pc,{xr}.{xs}*{scale})"
+
+    # ---- 長い拡張ワード: BS = 0、BD SIZE = 01（Null） ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "(pc,{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([pc,{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([pc,{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "1", ods: "01"}}]
+      syntax: "([pc],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", bds: "01", ip: "1"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([pc],{xr}.{xs}*{scale},{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "(pc)"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([pc])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([pc],{od})"
+
+    # ---- 長い拡張ワード: BS = 0、BD SIZE = 10 か 11 ----
+    # PC の値は最初の拡張ワードのアドレス（p.56〜58、p.63）。bd は PC に足される
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+      syntax: "({bd},pc,{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+      syntax: "([{bd},pc,{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "0"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},pc,{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "1", ods: "01"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+      syntax: "([{bd},pc],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "0", ip: "1"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},pc],{xr}.{xs}*{scale},{od})"
+    # BR = PC、Xn が抑止され bd だけが足される、間接なしの形は「PC Relative with Constant Index」（2.5.1 の表、p.65）。
+    # 抑止された Xn の値は 0（p.63）なので、オペランドのアドレスは PC と bd の和だけ。address（S00e）
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds, address: true}
+      syntax: "({bd},pc)"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+      syntax: "([{bd},pc])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "0", is: "1", ip: "0"}}]
+      fields:
+        bd: {kind: displacement, base: extension, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},pc],{od})"
+
+    # ---- 長い拡張ワード: BS = 1（ZPC）、BD SIZE = 01（Null） ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "(zpc,{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([zpc,{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([zpc,{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "1", ods: "01"}}]
+      syntax: "([zpc],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", bds: "01", ip: "1"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([zpc],{xr}.{xs}*{scale},{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", bds: "01", ip: "0", ods: "00"}}]
+      syntax: "(zpc)"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", bds: "01", ip: "0", ods: "01"}}]
+      syntax: "([zpc])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", bds: "01", ip: "0"}}]
+      fields:
+        od: {kind: signed, size_from: ods}
+      syntax: "([zpc],{od})"
+
+    # ---- 長い拡張ワード: BS = 1（ZPC）、BD SIZE = 10 か 11 ----
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "({bd},zpc,{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},zpc,{xr}.{xs}*{scale}])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "0"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},zpc,{xr}.{xs}*{scale}],{od})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "1", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},zpc],{xr}.{xs}*{scale})"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "0", ip: "1"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},zpc],{xr}.{xs}*{scale},{od})"
+    # ZPC で BR が抑止され、Xn も抑止され bd だけが残る、間接なしの形は「Absolute Addressing Mode」（2.5.1 の表、p.65）。
+    # 実効アドレスは bd そのもの（符号拡張、p.56）なので address（S00d）
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", ip: "0", ods: "00"}}]
+      fields:
+        bd: {kind: signed, size_from: bds, address: true}
+      syntax: "({bd},zpc)"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", ip: "0", ods: "01"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+      syntax: "([{bd},zpc])"
+    - block: ext_index
+      words: [{type: full_ext, fix: {bs: "1", is: "1", ip: "0"}}]
+      fields:
+        bd: {kind: signed, size_from: bds}
+        od: {kind: signed, size_from: ods}
+      reads: [bd, od]
+      syntax: "([{bd},zpc],{od})"
+
+# 2.2.17（PDF p.59）、表 2-4（p.61）、ADD のモードの表（p.109）。（S00b）
+# Register の欄は、2.2.17 と命令のページのモードの表が 001、表 2-4 が 000。出典の数で 001 にした（NOTES.md S00b）。
+# 1 ワード目が上位、2 ワード目が下位（p.59）
+# 2 ワードの値がオペランドのアドレス（p.59「the operand's address occupies the two extension words」、EA GIVEN）なので address（S00d）
+absolute_l:
+  source: [59, 61, 109]
+  mode: "111"
+  register: "001"
+  forms:
+    - block: base
+      fields:
+        addr: {kind: unsigned, bits: 32, words: 2, address: true}
+      syntax: "({addr}).l"
+
+# 2.2.18（PDF p.60）、表 2-3（p.60）、表 2-4（p.61）。（S00b）
+# 即値の長さは、命令の側のオペランドのサイズで決まる（表 2-3）
+immediate:
+  source: [60, 61]
+  mode: "111"
+  register: "100"
+  forms:
+    - block: base
+      fields:
+        data: {kind: immediate, size_from: operand}
+      syntax: "#{data}"

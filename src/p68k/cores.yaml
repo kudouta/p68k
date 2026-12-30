@@ -1,0 +1,120 @@
+format: 2
+
+# コアごとに、使うブロックと、規則のバージョンを並べる。CPU ごとのブロックは、PRM の付録 A の、CPU ごとの
+# 命令の一覧から決めた。
+#
+# blocks:        命令の行、モードの形、modes の項目の block のうち、このコアが使うもの
+# address_bits:  アドレスの幅（ビット）。アセンブラが、バイトを置く所とラベルの値がこの幅に入るかを
+#                確かめる
+# rules:         規則の表の名前と、このコアが使うバージョン
+# pending_rules: バージョンがまだ決まっていない規則。この規則を使う行は読まない（保留）。表に無いバージョンを
+#                推測で埋めないため
+#
+# assembler: アセンブラの通常のソース（ヘッダー行の無いソース）だけの決まり。逆アセンブラは読まない
+#   register_aliases: レジスターの別名から、逆アセンブラの出す名前
+#   bit_numbers:      値を、相手のオペランドのサイズのビットの数より小さく絞る欄（field）と、その相手の
+#                     ea の欄（operand）
+#   data_sizes:       dc・dcb が値を整数として置くサイズ指定（逆アセンブル出力も読む）
+#   float_sizes:      FPU の命令でデータの形が浮動小数点の数になるサイズ指定。この字の FPU の即値を、
+#                     逆アセンブラは #bits(…) で出し、アセンブラは浮動小数点の欄として読む
+#   float_formats:    10 進の数を丸めて置く浮動小数点の形式（サイズ指定ごと）。dc もこの字を受ける
+#                     （通常のソースだけ）
+#   instruction_aliases: 命令の別名から命令の名前。通常のソースで命令として読み、名前にできない
+#                     ワードにもする。先の命令がコアに無ければ、そのコアでは効かない
+#   exchanged_operands: 2 つのオペランドを入れ替えても同じ命令になるもの。書いた順で組み立てられ
+#                     なければ、入れ替えて読む
+#   rewrites:         命令の名前から、オペランドの形で決まる別の命令の名前。書いた名前で組み立てられ
+#                     なければ、形の当たる先が 1 つだけのとき、その命令にする
+#   data_format_fields: asm の名前の後ろのサイズ指定の所の欄のうち、字がデータの形（整数か浮動小数点か）
+#                     を表すもの。字を省いた形は、選べる字が 2 つ以上ならエラー
+#   default_size:     サイズ指定がオペランドの長さを表す命令で、字を省いたときの字（選べる字に
+#                     あるとき）
+#   default_index_size: インデックスレジスターのサイズ指定を省いたときの字
+#   short_branch_letters: 変位の長さを字で選ぶ分岐で、バイトの変位（字の無い形）を表す字
+
+cores:
+  "68000":
+    blocks: [base, mc68000]
+    # M68000 User's Manual の 1.1 節（1-2 ページ）: 24-bit address bus。2 章の頭（2-1 ページ）: 16 Mbytes (24-bit address)
+    address_bits: 24
+    rules: {bcc_displacement: mc68000}
+    pending_rules: []
+  # MC68030 と MC68882（docs/modeled-scope.md の I2・I3）。68000 だけの形（mc68000）と CALLM・RTM（X1）は並べない。
+  # FPU は I3 のとおりコプロセッサー ID 1 だけを読む（ID 2〜7 と、ID 0・1 で形に当たらないワードは X6・D1 で未定義）。
+  # MMU の行は ID 0 を固定のビットで持つ
+  "68030":
+    blocks: [base, mc68010, mc68020, ext_index, bitfield, mmu030, fpu]
+    # MC68030 User's Manual の 1 章の頭: 32-bit addresses、4-Gbyte の範囲
+    address_bits: 32
+    rules: {bcc_displacement: mc68020}
+    pending_rules: []
+    fixed_fields: {fpu: {cpid: "001"}}
+
+assembler:
+  register_aliases:
+    # 通常のソースの仕様 8.5: sp を a7 の別名として読む（PRM の 1.3.1、2.6.1: A7 がスタックポインター）
+    sp: a7
+  bit_numbers:
+    # PRM の BCHG・BCLR・BSET・BTST（PDF p.131、134、160、165）: 相手がデータレジスターならビット番号を 32、
+    # メモリーなら 8 で割った余りで使う。通常のソースでは、余りに頼る番号をエラーにする（仕様 3.8）。
+    # 相手のサイズ（データレジスターは l、メモリーは b）は、命令の表の ea の modes の size
+    - {field: bitnum, operand: ea}
+  # 通常のソースの仕様 3.7: dc は .b・.w・.l だけ。ほかの字（.s など）は、値が浮動小数点の数に
+  # なるバージョン（0.1.1）で意味が変わるので、それまではエラー
+  data_sizes: [b, w, l]
+  # 通常のソースの仕様 9 章。PRM の 1.5（1-15、PDF p.26）: FPU のデータの形のうち、浮動小数点の数は
+  # 単精度・倍精度・拡張精度とパック形式。字は FPU の命令の Source Specifier の欄（5-7、PDF p.309）の
+  # S・D・X・P
+  float_sizes: [s, d, x, p]
+  # 通常のソースの仕様 9 章。PRM の表 1-4（1-21、PDF p.32）、表 1-5（1-22、p.33）、表 1-6（1-23・1-24、
+  # p.34・35）の Field Size（指数、仮数、拡張精度の Zero, Reserved と Explicit Integer Bit）、
+  # Bias of Biased Exponent と、Denormalized Numbers の Relation to Representation of Real Numbers の
+  # 2 の指数（単精度 2^-126、倍精度 2^-1022、拡張精度 2^-16383）。拡張精度は、指数 0 でも整数のビットが 1 なら
+  # 正規化数（Range of Biased Exponent が 0 <= e）。無限大は指数が最大で仮数が 0（Signed Infinities）、NaN は
+  # 指数が最大で、FPU が作る形の仮数（Fraction When Created by FPCP: すべて 1。拡張精度は 1.111…1）。
+  # 拡張精度の無限大の整数のビットは Don't Care で、0 にする（仕様 9 章）。パック形式は変換を作らない
+  # （仕様 9 章。bits(…) だけを書ける）ので、ここには書かない
+  float_formats:
+    s: {exponent_bits: 8, bias: 127, fraction_bits: 23, integer_bit: false, reserved_bits: 0, denormal_exponent: -126}
+    d: {exponent_bits: 11, bias: 1023, fraction_bits: 52, integer_bit: false, reserved_bits: 0, denormal_exponent: -1022}
+    x: {exponent_bits: 15, bias: 16383, fraction_bits: 63, integer_bit: true, reserved_bits: 16, denormal_exponent: -16383}
+  # 通常のソースの仕様 8.6: DBRA（PRM の DBcc のページ: たいていのアセンブラが受け付ける）と、
+  # 条件の hs（= cc）・lo（= cs）。FPU の条件には無い
+  instruction_aliases:
+    dbra: dbf
+    bhs: bcc
+    blo: bcs
+    dbhs: dbcc
+    dblo: dbcs
+    shs: scc
+    slo: scs
+    traphs: trapcc
+    traplo: trapcs
+  # PRM の EXG（4-105、PDF p.209）: 2 つのレジスターの中身を入れ替える。データレジスターと
+  # アドレスレジスターの入れ替えでは、Rx の欄がいつもデータレジスター。通常のソースの仕様 8.6:
+  # アドレスレジスターを先に書いた形も、データレジスターを先にした形と同じに読む
+  exchanged_operands: [exg]
+  # 通常のソースの仕様 8.3。PRM の各命令の NOTE（たいていのアセンブラが自動で分ける）:
+  # ADD（4-6、PDF p.110）、AND（4-17、p.121）、CMP（4-76、p.180）、EOR（4-101、p.205）、
+  # MOVE（p.222。MOVEQ は「使える」とだけ書くので入れない）、OR（4-152、p.256）、SUB（4-176、p.280）
+  rewrites:
+    add: [adda, addi, addq]
+    and: [andi]
+    cmp: [cmpa, cmpi, cmpm]
+    eor: [eori]
+    move: [movea]
+    or: [ori]
+    sub: [suba, subi, subq]
+  # 通常のソースの仕様 8.2 の 3 段目。PRM の FPU の命令の Source Specifier の欄（5-7、PDF p.309）:
+  # R/M = 1 なら、欄はデータの形を表す
+  data_format_fields: [fmt]
+  # 通常のソースの仕様 8.2 の 2 段目。MPW 3.0 の資料の p.22（680X0 の命令の既定はワード）と、
+  # ASM68K の資料（1991 年の版の PDF の 41 ページ: 字の無い命令は .W）
+  default_size: w
+  # 通常のソースの仕様 8.4。ASM68K の資料（1991 年の版の PDF の 69 ページ）: インデックスレジスターの .W か
+  # 字が無ければ、下位 16 ビットを符号拡張して使う
+  default_index_size: w
+  # 通常のソースの仕様 3.8、8.1。b は PRM の Bcc の Attributes「Size = (Byte, Word, Long*)」の Byte
+  # （PDF p.129。BRA p.159、BSR p.163 も同じ）。s は ASM68K の資料（1991 年の版の PDF の 74 ページ）の
+  # 「Bcc.S」（8 ビットの変位の短い分岐）
+  short_branch_letters: [b, s]

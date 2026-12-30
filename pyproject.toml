@@ -1,0 +1,113 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "p68k"
+dynamic = ["version"]
+description = "Motorola 68000 family assembler & disassembler"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["68000", "68k", "m68k", "68030", "motorola", "assembler", "disassembler"]
+authors = [
+  { name = "kudouta", email = "65069371+kudouta@users.noreply.github.com" },
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+# 実行時の依存は持たない。命令の表は YAML から生成したモジュールとして持つので、
+# 実行時に YAML を読む必要もない。
+dependencies = []
+
+[project.scripts]
+p68k = "p68k.__main__:main"
+
+# 公開の側のリポジトリだけを載せる。Issues を載せないのは、対応を約束しないため（README）
+[project.urls]
+Homepage = "https://github.com/kudouta/p68k"
+Documentation = "https://github.com/kudouta/p68k#readme"
+
+[tool.hatch.version]
+path = "src/p68k/__about__.py"
+
+# 表を書いたときの書き留めは、使う人には要らないので、パッケージに入れない。
+[tool.hatch.build.targets.wheel]
+exclude = ["src/p68k/tables/NOTES.md"]
+
+# ソースの配布物に入れるものは、名前で決める（ほかの置き場のファイルが紛れ込まないように）
+[tool.hatch.build.targets.sdist]
+include = ["/CHANGELOG.md", "/LICENSE", "/README.en.md", "/README.md", "/docs", "/src"]
+
+[tool.coverage.run]
+source_pkgs = ["p68k"]
+branch = true
+parallel = true
+omit = [
+  "src/p68k/__about__.py",
+]
+
+[tool.coverage.paths]
+p68k = ["src/p68k", "*/p68k/src/p68k"]
+
+[tool.coverage.report]
+exclude_lines = [
+  "no cov",
+  "if __name__ == .__main__.:",
+  "if TYPE_CHECKING:",
+]
+
+[tool.ruff]
+# 生成した表（tools/generate_tables.py が書く）は、整形と検査の対象外にする。
+extend-exclude = ["src/p68k/_tables.py"]
+
+[tool.ruff.format]
+quote-style = "double"
+# 文書の中のコード例は、桁をそろえて読みやすくするため整形の対象外にする。
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "SIM", "UP", "Q", "TID"]
+ignore = [
+    "E501",    # Line too long
+    "SIM300",  # Yoda conditions
+    "T201",    # `print` found
+    "SIM102",  # Use a single `if` statement instead of nested `if` statements
+    "PERF401", # Use a list comprehension to create a transformed list
+]
+
+# パッケージ内の import は絶対形（`from p68k import ...`）に統一する。
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0",
+    "ruff>=0.9",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+    "src",
+]
+testpaths = [
+    "tests",
+]
+# カバレッジは既定では取らない。計測は `pytest --cov --cov-report=term-missing` で行う。
+# `-n auto` で CPU の数だけ並べて走らせる（pytest-xdist）。1 本ずつ走らせたいときは `-n 0`。
+addopts = [
+    "-v",
+    "-n", "auto",
+    "--dist", "loadgroup",
+    "--import-mode=importlib",
+]

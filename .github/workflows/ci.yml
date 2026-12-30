@@ -1,0 +1,55 @@
+name: CI
+
+# 公開しているテストを走らせる。このリポジトリは、作業用のリポジトリから公開する範囲だけを
+# 写したスナップショットなので、写したファイルだけでテストが通ることをここで確かめる。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # テストと文書に日本語を含むため、Windows のランナーでの出力を UTF-8 にする
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    # 標準のランナーは、公開のリポジトリでは無料。private にしている間は無料枠の分数を使うので走らせない
+    if: ${{ !github.event.repository.private }}
+    runs-on: ${{ matrix.os }}
+    # 止まらなくなったときに、長く走り続けないように（ふだんは数分）
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # pyproject.toml の classifiers にある Python と、Windows の Python 3.13
+        include:
+          - { os: ubuntu-latest, python-version: "3.10" }
+          - { os: ubuntu-latest, python-version: "3.11" }
+          - { os: ubuntu-latest, python-version: "3.12" }
+          - { os: ubuntu-latest, python-version: "3.13" }
+          - { os: windows-latest, python-version: "3.13" }
+
+    env:
+      # sync と run の両方で同じ Python を使わせる
+      UV_PYTHON: ${{ matrix.python-version }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Run tests
+        run: uv run pytest
+
+      - name: Check the generated tables
+        run: uv run python tools/generate_tables.py --check

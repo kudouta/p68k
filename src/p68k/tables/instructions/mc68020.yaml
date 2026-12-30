@@ -1,0 +1,500 @@
+format: 2
+rows:
+  # CAS（PDF p.170〜171）、命令の形の一覧（p.564）。（S05）
+  # 見出しの CPU は MC68020, MC68030, MC68040（p.170）。このセッションで決めたブロック mc68020 に置いた（NOTES.md S05）。
+  # Size field 01 Byte、10 Word、11 Long（p.171）。00 は値の表に無いので、BSET の STATIC（0000 1000 11、p.564）と重ならない。
+  # 2 ワード目のビット 15〜9 と 5〜3 は、図（p.171、p.564）で 0 と決まっている
+  - name: cas
+    block: mc68020
+    source: [170, 171, 564]
+    words:
+      - "0000 1 size:2 011 ea:6"
+      - "0000 000 du:3 000 dc:3"
+    fields:
+      size: {kind: encoding, encoding: size_cas}
+      ea:   {kind: ea, access: rw,
+             modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+      dc:   {kind: register, file: d, access: rw}
+      du:   {kind: register, file: d, access: r}
+    asm: "cas.{size} {dc},{du},{ea}"
+    flow: next
+    note: 'Assembler Syntax「CAS Dc,Du,<ea>」（p.170）。Dc は比べる値で、比べて違えば ea の値が書かれる（p.170 の Operation、Description）。モードは p.171 の表（memory alterable）'
+
+  # CAS2（PDF p.170、p.172）、命令の形の一覧（p.564）。（S05）
+  # Size field 10 Word、11 Long（p.172）。脚注「*CAS2 cannot use byte operands.」（p.170）とも合う。
+  # 1 ワード目は CAS で ea が 111・100（#<data>）の形と同じビット列になるが、CAS の modes に immediate が無いので重ならない。
+  # Rn1・Rn2 は「the registers that contain the addresses of the first and second memory operands」（p.172）で、
+  # D/A1・D/A2 で種類が決まる。(Dn) はアドレッシングモードの表に無いので、indirect で書いた
+  - name: cas2
+    block: mc68020
+    source: [170, 172, 564]
+    words:
+      - "0000 1 size:2 011 111100"
+      - "da1:1 rn1:3 000 du1:3 000 dc1:3"
+      - "da2:1 rn2:3 000 du2:3 000 dc2:3"
+    fields:
+      size: {kind: encoding, encoding: size_cas2}
+      da1:  {kind: encoding, encoding: register_kind}
+      rn1:  {kind: register, file_from: da1, indirect: true, access: rw}
+      du1:  {kind: register, file: d, access: r}
+      dc1:  {kind: register, file: d, access: rw}
+      da2:  {kind: encoding, encoding: register_kind}
+      rn2:  {kind: register, file_from: da2, indirect: true, access: rw}
+      du2:  {kind: register, file: d, access: r}
+      dc2:  {kind: register, file: d, access: rw}
+    asm: "cas2.{size} {dc1}:{dc2},{du1}:{du2},({rn1}):({rn2})"
+    flow: next
+    note: 'Assembler Syntax「CAS2 Dc1:Dc2,Du1:Du2,(Rn1):(Rn2)」（p.170）。D/A 0 データレジスター、1 アドレスレジスター（p.172）'
+
+  # CHK の Long（PDF p.173〜174）、命令の形の一覧（p.571）。（S05）
+  # Size field 10 — Long（p.174）。Long は「*(MC68020, MC68030, MC68040 only)」（p.173）なので mc68020 に置いた。
+  # Word の行は base.yaml（NOTES.md S05）
+  - name: chk
+    block: mc68020
+    source: [173, 174, 571]
+    words: ["0100 reg:3 10 0 ea:6"]
+    fields:
+      reg: {kind: register, file: d, access: r}
+      ea:  {kind: ea, access: r,
+            modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index,
+                    absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    size: l
+    asm: "chk.l {ea},{reg}"
+    flow: next
+    note: 'Size field 10 — Long（p.174）。モードは p.174 の表（data addressing）'
+
+  # CHK2（PDF p.175〜176）、命令の形の一覧（p.562）。（S05）
+  # 見出しの CPU は MC68020, MC68030, MC68040, CPU32（p.175）。CPU32 は範囲外（X4）なので、mc68020 に置いた。
+  # Size field 00 Byte、01 Word、10 Long（p.176）で、size_bwl と同じ値。
+  # 2 ワード目のビット 11 は 1（p.176、p.562）。0 の形は CMP2（p.187、p.562）。ビット 10〜0 は図で 0 と決まっている。
+  # 範囲の外なら例外（vector 6、p.175）だが、CHK と同じく flow は next とした
+  - name: chk2
+    block: mc68020
+    source: [175, 176, 562]
+    words:
+      - "0000 0 size:2 011 ea:6"
+      - "da:1 reg:3 1 000 0000 0000"
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      da:   {kind: encoding, encoding: register_kind}
+      reg:  {kind: register, file_from: da, access: r}
+    asm: "chk2.{size} {ea},{reg}"
+    flow: next
+    note: 'Assembler Syntax「CHK2 <ea>,Rn」（p.175）。ea は上下の境の組（p.175）。D/A 0 Data register、1 Address register（p.176）。モードは p.176 の表（control addressing）'
+
+  # CMP2（PDF p.186〜187）、命令の形の一覧（p.562）。（S05）
+  # 見出しの CPU は MC68020, MC68030, MC68040, CPU32（p.186）。CHK2 と同じく mc68020 に置いた。
+  # 1 ワード目は CHK2 と同じ。2 ワード目のビット 11 が 0（p.187、p.562）で CHK2 と分かれる。ビット 10〜0 は図で 0。
+  # Size field 00 Byte、01 Word、10 Long（p.187）で、size_bwl と同じ値
+  - name: cmp2
+    block: mc68020
+    source: [186, 187, 562]
+    words:
+      - "0000 0 size:2 011 ea:6"
+      - "da:1 reg:3 0 000 0000 0000"
+    fields:
+      size: {kind: encoding, encoding: size_bwl}
+      ea:   {kind: ea, access: r, size_from: size,
+             modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      da:   {kind: encoding, encoding: register_kind}
+      reg:  {kind: register, file_from: da, access: r}
+    asm: "cmp2.{size} {ea},{reg}"
+    flow: next
+    note: 'Assembler Syntax「CMP2 <ea>,Rn」（p.186）。D/A 0 Data register、1 Address register（p.187）。モードは p.187 の表（control addressing）'
+
+  # DIVS の LONG（PDF p.196、p.198〜199）、命令の形の一覧（p.569）、表 2-4（p.61）。（S06）
+  # .L の形は「*Applies to MC68020, MC68030, MC68040, CPU32 only」（p.196）なので mc68020 に置いた。
+  # Size field（2 ワード目のビット 10）0 — 32-bit dividend is in register Dq、1 — 64-bit dividend is in Dr – Dq（p.198）。
+  # この行は Size = 1 の形（DIVS.L < ea > ,Dr:Dq 64/32 → 32r – 32q）。Size = 0 の 2 行はこの行の後ろ（S06b）。
+  # 使えるモード: WORD と同じく、p.198 の文（data alterable）と表（#<data> と PC の行も使える）が食い違うので、
+  # immediate・pc_displacement・pc_index は書いていない
+  # 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # p.198 のモードの表のとおり、immediate・pc_displacement・pc_index を足した（68000 の K6 と同じ型）。下の 2 行も同じ
+  - name: divs
+    block: mc68020
+    source: [61, 196, 198, 199, 569]
+    words:
+      - "0100 1100 01 ea:6"
+      - "0 dq:3 1 1 0000000 dr:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dq: {kind: register, file: d, access: rw}
+      dr: {kind: register, file: d, access: rw}
+    size: l
+    asm: "divs.l {ea},{dr}:{dq}"
+    flow: next
+    note: 'Size = 1 — 64-bit dividend is in Dr – Dq（p.198）。Dq は被除数の下位 32 ビットで商を受け取る、Dr は上位 32 ビットで余りを受け取る（p.198、p.199）'
+
+  # DIVS, DIVSL の LONG の Size = 0（PDF p.196、p.198〜199）、命令の形の一覧（p.569）、表 2-4（p.61）。（S06b）
+  # Size field 0 — 32-bit dividend is in register Dq（p.198）。Assembler Syntax（p.196）の Size = 0 に当たる形は
+  # DIVS.L < ea > ,Dq（32/32 → 32q）と DIVSL.L < ea > ,Dr:Dq（32/32 → 32r – 32q）の 2 つ。
+  # Register Dr field「If Dr and Dq are the same register, only the quotient is returned.」（p.199）から、
+  # Dr と Dq が同じなら DIVS.L < ea > ,Dq、違えば DIVSL.L < ea > ,Dr:Dq と読み、equal_fields・unequal_fields で分けた。
+  # 2 ワード目のビット 9〜3 は図（p.198、p.569）で 0。使えるモードは Size = 1 の行と同じ（immediate・PC は書いていない）
+  - name: divs
+    block: mc68020
+    source: [61, 196, 198, 199, 569]
+    words:
+      - "0100 1100 01 ea:6"
+      - "0 dq:3 1 0 0000000 dr:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dq: {kind: register, file: d, access: rw}
+      dr: {kind: register, file: d, access: w}
+    equal_fields: [dq, dr]
+    size: l
+    asm: "divs.l {ea},{dq}"
+    flow: next
+    note: 'Size = 0 で Dr = Dq。32/32 → 32q（p.196）。Dq は 32 ビットの被除数を読み、商を受け取る（p.198）。余りは返らない（p.199）'
+  - name: divsl
+    block: mc68020
+    source: [61, 196, 198, 199, 569]
+    words:
+      - "0100 1100 01 ea:6"
+      - "0 dq:3 1 0 0000000 dr:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dq: {kind: register, file: d, access: rw}
+      dr: {kind: register, file: d, access: w}
+    unequal_fields: [dq, dr]
+    size: l
+    asm: "divsl.l {ea},{dr}:{dq}"
+    flow: next
+    note: 'Size = 0 で Dr ≠ Dq。32/32 → 32r – 32q（p.196）。Dq は被除数を読み商を受け取る（p.198）。Dr は余りを受け取る（p.199）。被除数の上位を Dr から読むのは Size = 1 のときだけ（p.199）なので、Dr は w'
+
+  # DIVU の LONG（PDF p.200、p.202〜203）、命令の形の一覧（p.568）。（S06）
+  # 1 ワード目は命令のページの図（p.202）のとおり 0100 1100 01。p.568 の DIVU, DIVUL の図はビット 6 が 0
+  # （0100 1100 00。同じページの MULU・MULS と同じ）で食い違う（NOTES.md S06）。
+  # 2 ワード目のビット 11 は 0（p.202、p.568）。1 の形は DIVS（p.198、p.569）。
+  # この行は Size = 1 の形（DIVU.L < ea > ,Dr:Dq 64/32 → 32r – 32q）。Size = 0 の 2 行はこの行の後ろ（S06b）。
+  # 使えるモード: p.202 の文「Only data addressing modes」と表が合う（#<data> と PC の行も使える）
+  - name: divu
+    block: mc68020
+    source: [200, 202, 203, 568]
+    words:
+      - "0100 1100 01 ea:6"
+      - "0 dq:3 0 1 0000000 dr:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dq: {kind: register, file: d, access: rw}
+      dr: {kind: register, file: d, access: rw}
+    size: l
+    asm: "divu.l {ea},{dr}:{dq}"
+    flow: next
+    note: 'Size = 1 — 64-bit dividend is in Dr – Dq（p.202）。モードは p.202 の表（data addressing）'
+
+  # DIVU, DIVUL の LONG の Size = 0（PDF p.200、p.202〜203）、命令の形の一覧（p.568）。（S06b）
+  # Size field 0 — 32-bit dividend is in register Dq（p.202）。Assembler Syntax（p.200）の Size = 0 に当たる形は
+  # DIVU.L < ea > ,Dq（32/32 → 32q）と DIVUL.L < ea > ,Dr:Dq（32/32 → 32r – 32q）の 2 つ。
+  # Register Dr field「If Dr and Dq are the same register, only the quotient is returned.」（p.203）から、DIVS と同じく
+  # equal_fields・unequal_fields で分けた。1 ワード目は Size = 1 の行と同じく命令のページの図（p.202）の 0100 1100 01
+  # （p.568 はビット 6 が 0 で食い違う。NOTES.md S06）。2 ワード目のビット 11 は 0、ビット 9〜3 は 0（p.202、p.568）
+  - name: divu
+    block: mc68020
+    source: [200, 202, 203, 568]
+    words:
+      - "0100 1100 01 ea:6"
+      - "0 dq:3 0 0 0000000 dr:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dq: {kind: register, file: d, access: rw}
+      dr: {kind: register, file: d, access: w}
+    equal_fields: [dq, dr]
+    size: l
+    asm: "divu.l {ea},{dq}"
+    flow: next
+    note: 'Size = 0 で Dr = Dq。32/32 → 32q（p.200）。Dq は 32 ビットの被除数を読み、商を受け取る（p.202）。余りは返らない（p.203）'
+  - name: divul
+    block: mc68020
+    source: [200, 202, 203, 568]
+    words:
+      - "0100 1100 01 ea:6"
+      - "0 dq:3 0 0 0000000 dr:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dq: {kind: register, file: d, access: rw}
+      dr: {kind: register, file: d, access: w}
+    unequal_fields: [dq, dr]
+    size: l
+    asm: "divul.l {ea},{dr}:{dq}"
+    flow: next
+    note: 'Size = 0 で Dr ≠ Dq。32/32 → 32r – 32q（p.200）。Dq は被除数を読み商を受け取る（p.202）。Dr は余りを受け取る（p.203）。被除数の上位を Dr から読むのは Size = 1 のときだけ（p.203）なので、Dr は w'
+
+  # EXTB（PDF p.210）、命令の形の一覧（p.567）。（S06）
+  # Opmode 111 — Sign-extend low-order byte of data register to long（p.210）。Assembler Syntax「EXTB.L Dn ... (MC68020,
+  # MC68030 MC68040, CPU32)」（p.210）なので mc68020 に置いた。EXT.W・EXT.L は base.yaml
+  - name: extb
+    block: mc68020
+    source: [210, 567]
+    words: ["0100 100 111 000 reg:3"]
+    fields:
+      reg: {kind: register, file: d, access: rw}
+    size: l
+    asm: "extb.l {reg}"
+    flow: next
+
+  # LINK の LONG（PDF p.215〜216）、命令の形の一覧（p.567）。（S06）
+  # Long は「*MC68020, MC68030, MC68040 and CPU32 only.」（p.215）なので mc68020 に置いた。WORD の行は base.yaml。
+  # 「For long size operation, the displacement is the long word following the operation word.」（p.215）。
+  # 図（p.215、p.567）は HIGH-ORDER DISPLACEMENT、LOW-ORDER DISPLACEMENT の 2 ワード
+  - name: link
+    block: mc68020
+    source: [215, 216, 567]
+    words: ["0100 1000 0000 1 reg:3"]
+    fields:
+      reg:  {kind: register, file: a, access: rw}
+      disp: {kind: signed, bits: 32, words: 2}
+    size: l
+    asm: "link.l {reg},#{disp}"
+    flow: next
+
+  # MULS の LONG（PDF p.239、p.241）、命令の形の一覧（p.568）。（S08）
+  # .L の形は「*Applies to MC68020, MC68030, MC68040, CPU32」（p.239）なので mc68020 に置いた。
+  # 1 ワード目 0100 1100 00、2 ワード目のビット 11 は 1、ビット 9〜3 は 0（p.241、p.568。食い違いは無い）。
+  # Size field（2 ワード目のビット 10）0 — 32-bit product to be returned to register Dl、1 — 64-bit product to be returned to
+  # Dh – Dl（p.241）。Size で名前の後ろのオペランドの数が変わるので、固定のビットにして 2 行に分けた。
+  # Register Dl field: 32 ビットの被乗数を読み、積の下位 32 ビットを書く（p.241）ので rw。
+  # Register Dh field「If size is one, specifies the data register into which the high-order 32 bits of the product are
+  # loaded. ... Otherwise, this field is unused.」（p.241）。Size = 0 では値の定めが無いので、D4 に従い reserved（000）。
+  # 作る順番の 5 の 68030 の④の再レビューで裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # 「unused」は欄が使われないと PRM が扱いを書いたもので、D4 の前提（PRM が値を定めていない）に当たらない
+  # （docs/modeled-scope.md の D4 に書き足した）。Size = 0 の Dh は、どの値も受け付ける unsigned の欄にした（出力には出さない）。
+  # MULU の LONG も同じ
+  # Size = 1 で Dh = Dl は「the results of the operation are undefined」（p.241）。ワードの符号が定義されないとは
+  # 書かれていないので、行は分けず、そのまま読む（NOTES.md S08）。
+  # asm の「Dh – Dl」は Assembler Syntax（p.239）の字のとおり「-」で書いた（DIVS の Dr:Dq とは字が違う。NOTES.md S08）。
+  # 使えるモード: p.241 の文「Only data addressing modes」と表が合う（#<data> と PC の行も使える）
+  - name: muls
+    block: mc68020
+    source: [239, 241, 568]
+    words:
+      - "0100 1100 00 ea:6"
+      - "0 dl:3 1 0 0000000 dh:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dl: {kind: register, file: d, access: rw}
+      dh: {kind: unsigned}
+    size: l
+    asm: "muls.l {ea},{dl}"
+    flow: next
+    note: 'Size = 0 — 32-bit product to be returned to register Dl（p.241）。Assembler Syntax「MULS.L < ea > ,Dl 32 x 32 → 32」（p.239）。Dh は unused（p.241）なので、どの値も受け付ける（④の再レビュー）'
+  - name: muls
+    block: mc68020
+    source: [239, 241, 568]
+    words:
+      - "0100 1100 00 ea:6"
+      - "0 dl:3 1 1 0000000 dh:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dl: {kind: register, file: d, access: rw}
+      dh: {kind: register, file: d, access: w}
+    size: l
+    asm: "muls.l {ea},{dh}-{dl}"
+    flow: next
+    note: 'Size = 1 — 64-bit product to be returned to Dh – Dl（p.241）。Assembler Syntax「MULS.L < ea > ,Dh – Dl 32 x 32 → 64」（p.239）。Dh = Dl のときは結果が undefined（p.241）'
+
+  # MULU の LONG（PDF p.242、p.244）、命令の形の一覧（p.568）。（S08）
+  # .L の形は「*Applies to MC68020, MC68030, MC68040, CPU32 only」（p.242）なので mc68020 に置いた。
+  # 1 ワード目 0100 1100 00、2 ワード目のビット 11 は 0（MULS は 1）、ビット 9〜3 は 0（p.244、p.568。食い違いは無い）。
+  # Size・Dl・Dh の読み方は MULS と同じ文（p.244）なので、MULS の LONG と同じ書き方にした（Size = 0 の Dh は reserved（④の再レビューで unsigned に直した）、
+  # Size = 1 で Dh = Dl は行を分けない。asm の「Dh – Dl」は p.242 の字のとおり。NOTES.md S08）。
+  # 使えるモード: p.244 の文「Only data addressing modes」と表が合う
+  - name: mulu
+    block: mc68020
+    source: [242, 244, 568]
+    words:
+      - "0100 1100 00 ea:6"
+      - "0 dl:3 0 0 0000000 dh:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dl: {kind: register, file: d, access: rw}
+      dh: {kind: unsigned}
+    size: l
+    asm: "mulu.l {ea},{dl}"
+    flow: next
+    note: 'Size = 0 — 32-bit product to be returned to register Dl（p.244）。Assembler Syntax「MULU.L < ea > ,Dl 32 x 32 → 32」（p.242）。Dh は unused（p.244）なので、どの値も受け付ける（④の再レビュー）'
+  - name: mulu
+    block: mc68020
+    source: [242, 244, 568]
+    words:
+      - "0100 1100 00 ea:6"
+      - "0 dl:3 0 1 0000000 dh:3"
+    fields:
+      ea: {kind: ea, access: r,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   immediate, pc_displacement, pc_index]}
+      dl: {kind: register, file: d, access: rw}
+      dh: {kind: register, file: d, access: w}
+    size: l
+    asm: "mulu.l {ea},{dh}-{dl}"
+    flow: next
+    note: 'Size = 1 — 64-bit product to be returned to Dh – Dl（p.244）。Assembler Syntax「MULU.L < ea > ,Dh – Dl 32 x 32 → 64」（p.242）。Dh = Dl のときは結果が undefined（p.244）'
+
+  # PACK（PDF p.260〜262）、命令の形の一覧（p.573）。（S09）
+  # 見出しの CPU は MC68020, MC68030, MC68040（p.260〜262）なので mc68020 に置いた。
+  # R/M（ビット 3）でオペランドの読み方が変わる（p.262: 0 data register to data register、1 memory to memory）ので、
+  # 固定のビットにして 2 行に分けた（ABCD・ADDX と同じ）。R/M = 1 の Dx/Ax・Dy/Ay は
+  # 「an address register in the predecrement addressing mode」（p.262）なので as_mode: predecrement。
+  # Adjustment field「Immediate data word that is added to the source operand.」（p.262）。図（p.261、p.573）で
+  # 1 ワード目のすぐ後ろの 16 ビットのワードなので、{kind: immediate, bits: 16, words: 1}。
+  # Attributes は Unsized（p.260）なので size キーは書いていない。
+  # 1 ワード目（1000 rrr 10100 m rrr）は OR の向き 1・Word（p.573）で ea のモードが 000・001 の形と同じビット列だが、
+  # OR の向き 1 の modes に dn・an が無いので重ならない
+  - name: pack
+    block: mc68020
+    source: [260, 261, 262, 573]
+    words: ["1000 dy:3 10100 0 dx:3"]
+    fields:
+      dx:  {kind: register, file: d, access: r}
+      dy:  {kind: register, file: d, access: rw}
+      adj: {kind: immediate, bits: 16, words: 1}
+    asm: "pack {dx},{dy},#{adj}"
+    flow: next
+    note: 'R/M = 0 — data register to data register（p.262）。Assembler Syntax「PACK Dx,Dy,# < adjustment >」（p.260）。Dy はビット 7〜0 だけが書かれ、残りは変わらない（p.260）ので rw'
+  - name: pack
+    block: mc68020
+    source: [260, 261, 262, 573]
+    words: ["1000 dy:3 10100 1 dx:3"]
+    fields:
+      dx:  {kind: register, as_mode: predecrement, access: r}
+      dy:  {kind: register, as_mode: predecrement, access: w}
+      adj: {kind: immediate, bits: 16, words: 1}
+    asm: "pack {dx},{dy},#{adj}"
+    flow: next
+    note: 'R/M = 1 — memory to memory（p.262）。Assembler Syntax「PACK – (Ax), – (Ay),# < adjustment >」（p.260）。ソースは 2 バイトを読み、行き先に 1 バイトを書く（p.260）'
+
+  # UNPK（PDF p.299〜301。p.302 は白紙）、命令の形の一覧（p.573）。（S11）
+  # 見出しの CPU は MC68020, MC68030, MC68040（p.299〜301）なので mc68020 に置いた。
+  # 図（p.300、p.573）は同じ並び（1000 rrr 11000 m rrr、16-BIT EXTENSION: ADJUSTMENT）。
+  # R/M（ビット 3）でオペランドの読み方が変わる（p.301: 0 data register to data register、1 memory to memory）ので、
+  # PACK と同じく固定のビットにして分ける。
+  # R/M = 1 の行は書いていない: Assembler Syntax（p.299）の名前が「UNPACK – (Ax), – (Ay),# < adjustment >」で、
+  # 命令の形の一覧（p.573）の「UNPK」と食い違い、出典の数が同じで決められないため（NOTES.md S11）。
+  # Adjustment field「Immediate data word that is added to the source operand.」（p.301）。図で 1 ワード目のすぐ後ろの
+  # 16 ビットのワードなので、{kind: immediate, bits: 16, words: 1}。Attributes は Unsized（p.299）なので size キーは書いていない。
+  # 1 ワード目（1000 rrr 11000 0 rrr）は OR の向き 1・Long（p.573）で ea のモードが 000 の形と同じビット列だが、
+  # OR の向き 1 の modes に dn が無いので重ならない
+  - name: unpk
+    block: mc68020
+    source: [299, 300, 301, 302, 573]
+    words: ["1000 dy:3 11000 0 dx:3"]
+    fields:
+      dx:  {kind: register, file: d, access: r}
+      dy:  {kind: register, file: d, access: rw}
+      adj: {kind: immediate, bits: 16, words: 1}
+    asm: "unpk {dx},{dy},#{adj}"
+    flow: next
+    note: 'R/M = 0 — data register to data register（p.301）。Assembler Syntax「UNPK Dx,Dy,# < adjustment >」（p.299）。Dy は下位のワードだけが書かれ、上位のワードは変わらない（p.299「The high word of the destination register is unaffected.」）ので rw'
+
+  # UNPK の R/M = 1。書き手は、Assembler Syntax（p.299）の名前が「UNPACK」で、命令の形の一覧（p.573）の「UNPK」と
+  # 食い違うので書かずに残した（NOTES.md S11）。作る順番の 5 の 68030 の④で裁定し、main で書いた（verification/registry/table_discrepancies_68030.yaml）:
+  # 命令の名前は項目名と表 A-8 の UNPK（p.299 の「UNPACK」は見出しの綴りの誤り）。R/M = 1 — memory to memory（p.301）。
+  # Dx/Ax・Dy/Ay は「an address register in the predecrement addressing mode」（p.301）なので、PACK と同じく as_mode: predecrement
+  - name: unpk
+    block: mc68020
+    source: [299, 300, 301, 573]
+    words: ["1000 dy:3 11000 1 dx:3"]
+    fields:
+      dx:  {kind: register, as_mode: predecrement, access: r}
+      dy:  {kind: register, as_mode: predecrement, access: w}
+      adj: {kind: immediate, bits: 16, words: 1}
+    asm: "unpk {dx},{dy},#{adj}"
+    flow: next
+    note: 'R/M = 1 — memory to memory（p.301）。Assembler Syntax「UNPACK – (Ax), – (Ay),# < adjustment >」（p.299）'
+
+  # MOVEC（PDF p.476〜477）、命令の形の一覧（p.570）。（S12）
+  # Control Register field の表（p.477）の「MC68020/MC68030/MC68040」の見出しの 4 つ（CACR、CAAR、MSP、ISP）の行。
+  # 書き方は mc68010.yaml の MOVEC の行と同じで、値の表だけ control_register_mc68020 にした。CAAR は表の脚注 2
+  # 「For the MC68020 and MC68030 only.」で、68040 は範囲外（X3）なので、mc68020 のブロックのまま入れた。
+  - name: movec
+    block: mc68020
+    source: [476, 477, 570]
+    words:
+      - "0100 1110 0111 1010"
+      - "rk:1 rn:3 cr:12"
+    fields:
+      rk: {kind: encoding, encoding: register_kind}
+      rn: {kind: register, file_from: rk, access: w}
+      cr: {kind: encoding, encoding: control_register_mc68020}
+    size: l
+    asm: "movec {cr},{rn}"
+    flow: next
+    note: 'MOVEC Rc,Rn（特権命令）。dr = 0: Control register to general register（p.476）'
+  - name: movec
+    block: mc68020
+    source: [476, 477, 570]
+    words:
+      - "0100 1110 0111 1011"
+      - "rk:1 rn:3 cr:12"
+    fields:
+      rk: {kind: encoding, encoding: register_kind}
+      rn: {kind: register, file_from: rk, access: r}
+      cr: {kind: encoding, encoding: control_register_mc68020}
+    size: l
+    asm: "movec {rn},{cr}"
+    flow: next
+    note: 'MOVEC Rn,Rc（特権命令）。dr = 1: General register to control register（p.476）'
+
+  # TRAPcc（PDF p.293〜294）、命令の形の一覧（p.572）、表 3-19（p.90）。（S10）
+  # 見出しの CPU は MC68020, MC68030, MC68040, CPU32（p.293）。CPU32 は範囲外（X4）なので mc68020 に置いた。
+  # p.293 の表は Mnemonic と Condition だけで Encoding が無く、「refer to Table 3-19」とあるので p.90 を読み足した
+  # （Scc・DBcc と同じ）。p.293 の表には T と F もあり、16 個は表 3-19 と同じ Mnemonic なので、condition（16 個）で引く。
+  # Opmode field（p.294）: 010 — word-sized operand、011 — long-word-sized operand、100 — no operand。
+  # Opmode で続くワードの数と Assembler Syntax（p.293「TRAPcc」「TRAPcc.W # < data >」「TRAPcc.L # < data >」）が変わるので、
+  # 値ごとに固定のビットにして 3 行に分けた。ほかの Opmode の値（000・001・101〜111）は未定義。
+  # 即値は「placed in the next word(s) following the operation word and is available to the trap handler」（p.293）。
+  # 図（p.294、p.572）は同じ並び（0101 cccc 1111 1 ooo、OPTIONAL WORD / OR LONG WORD）。
+  # 1 ワード目は Scc（0101 cccc 11 ea）で ea が 111・010〜100 の形と同じビット列だが、Scc の modes に
+  # pc_displacement・pc_index・immediate は無い。
+  # flow は、条件が真なら例外（vector 7）、偽なら次の命令（p.293）。table-format.md の架空の例（zt{cc}）に合わせて trap にした
+  - name: "trap{cc}"
+    block: mc68020
+    source: [90, 293, 294, 572]
+    words: ["0101 cc:4 11111 010"]
+    fields:
+      cc:   {kind: encoding, encoding: condition}
+      data: {kind: immediate, bits: 16, words: 1}
+    size: w
+    asm: "trap{cc}.w #{data}"
+    flow: trap
+    note: 'Opmode 010 — Instruction is followed by word-sized operand（p.294）'
+  - name: "trap{cc}"
+    block: mc68020
+    source: [90, 293, 294, 572]
+    words: ["0101 cc:4 11111 011"]
+    fields:
+      cc:   {kind: encoding, encoding: condition}
+      data: {kind: immediate, bits: 32, words: 2}
+    size: l
+    asm: "trap{cc}.l #{data}"
+    flow: trap
+    note: 'Opmode 011 — Instruction is followed by long-word-sized operand（p.294）'
+  - name: "trap{cc}"
+    block: mc68020
+    source: [90, 293, 294, 572]
+    words: ["0101 cc:4 11111 100"]
+    fields:
+      cc: {kind: encoding, encoding: condition}
+    asm: "trap{cc}"
+    flow: trap
+    note: 'Opmode 100 — Instruction has no operand（p.294）。Unsized（p.293）なので size キーは書いていない'

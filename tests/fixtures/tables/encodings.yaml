@@ -1,0 +1,27 @@
+format: 2
+# 架空の値の表（解釈器のテスト用）
+size_zz:
+  source: [902]
+  values: {"00": h, "01": k, "10": m}
+size_pair_zz:
+  source: [902]
+  values: {"01": k, "10": m}
+size_one_zz:
+  source: [902]
+  values: {"0": k, "1": m}
+# v はワードの数を決めていない字（sizes.yaml の pending）
+size_late_zz:
+  source: [902]
+  values: {"0": k, "1": v}
+kind_zz:
+  source: [903]
+  values: {"0": d, "1": a}
+cond_zz:
+  source: [904]
+  values: {"01": aa, "10": bb}
+scale_zz:
+  source: [905]
+  values: {"01": "2", "10": "4"}
+control_zz:
+  source: [906]
+  values: {"00000001": zc1}

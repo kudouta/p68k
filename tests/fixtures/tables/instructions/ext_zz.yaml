@@ -1,0 +1,9 @@
+format: 2
+# 架空の命令（解釈器のテスト用）。ext_zz のブロックを並べるコアだけが読む
+rows:
+  - name: zext
+    block: ext_zz
+    source: [940]
+    words: ["0110 0000 0000 0000"]
+    asm: "zext"
+    flow: next

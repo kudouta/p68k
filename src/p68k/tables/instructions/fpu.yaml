@@ -1,0 +1,1927 @@
+format: 2
+rows:
+  # FRESTORE（PDF p.465〜467）、命令の形の一覧（p.594）。（S12）
+  # 見出しの CPU は MC68881, MC68882, MC68040 only（p.465〜467）。浮動小数点のコプロセッサーの命令なので、
+  # このセッションで決めたブロック fpu に置いた（modeled-scope.md の I3。NOTES.md S12）。
+  # 図（p.467、p.594）は同じ並び（1111 COPROCESSOR ID 101 EA）。COPROCESSOR ID は欄のまま unsigned で書いた
+  # （どの値を使うかは、modeled-scope.md のとおりコアが決める。table-format.md の例と同じ書き方）。
+  # Effective Address field「Determines the addressing mode for the state frame. Only postincrement or control addressing
+  # modes can be used as listed in the following table」（p.467）。モードは p.467 の表で値が書かれている行。
+  # (d8,An,Xn)・(bd,An,Xn)・メモリー間接はどれもモード 110 なので an_index、PC の 4 行は pc_index にまとめた。
+  # ステートフレームを読んで内部の状態に入れる（p.465「loads a new floating-point unit internal state from the state frame
+  # located at the effective address」）ので access は r。Attributes は Unsized（p.465）なので size キーは書いていない。
+  # Operation「If in Supervisor State Then FPU State Frame → Internal State ELSE TRAP」（p.465）。
+  # フォーマットのワードが正しくなければ format exception になる（p.465）が、命令の働きは状態を戻すことなので flow は next
+  - name: frestore
+    block: fpu
+    source: [465, 466, 467, 594]
+    words: ["1111 cpid:3 101 ea:6"]
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r,
+           modes: [an_indirect, postincrement, an_displacement, an_index, absolute_w, absolute_l,
+                   pc_displacement, pc_index]}
+    asm: "frestore {ea}"
+    flow: next
+    note: 'FRESTORE（特権命令）。ステートフレームの大きさ（NULL・IDLE・UNIMP・BUSY）は最初の語（format word）で決まる（p.465〜466）'
+
+  # FSAVE（PDF p.468〜470）、命令の形の一覧（p.593）。（S12）
+  # 見出しの CPU は MC68881, MC68882, MC68040 only（p.468〜470）なので、FRESTORE と同じく fpu に置いた。
+  # 図（p.470、p.593）は同じ並び（1111 COPROCESSOR ID 100 EA）。
+  # Effective Address field「Determines the addressing mode for the state frame. Only predecrement or control alterable
+  # addressing modes can be used as listed in the following table」（p.470）。モードは p.470 の表で値が書かれている行
+  # （(An)+ と PC の行、#<data> は「—」）。an_index は FRESTORE と同じまとめ方。
+  # 内部の状態をステートフレームに書く（p.468「saves the internal state of the floating-point unit in a state frame located
+  # at the effective address」）ので access は w。Attributes は Unsized（p.468）。
+  # Operation「If in Supervisor State Then FPU Internal State → State Frame ELSE TRAP」（p.468）で、flow は next
+  - name: fsave
+    block: fpu
+    source: [468, 469, 470, 593]
+    words: ["1111 cpid:3 100 ea:6"]
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: w,
+           modes: [an_indirect, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    asm: "fsave {ea}"
+    flow: next
+    note: 'FSAVE（特権命令）。最初に書くワードは format word（フレームの大きさとバージョン）（p.468）'
+
+  # FABS（PDF p.306〜309）、命令の形の一覧（p.590）。（S14）
+  # 見出しの CPU は MC6888X, MC68040。図（p.307、p.590）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.309）の 0011000 FABS だけを書いた。1011000 FSABS・1011100 FDABS と、Assembler Syntax の
+  # 「*FrABS」（*Supported by MC68040 only、p.306）は、範囲外（modeled-scope.md X3）。
+  # R/M（p.308）は、オペランドの並びとソースの読み方が変わるので固定のビットにして 2 行に分けた。
+  # 使えるモード（R/M = 1）は p.308 の表で値が書かれている行（An だけ「—」）。表の下の脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」は、表のどの行にも「*」が無いので、どの行にも当てていない（NOTES.md S14）。
+  # 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # 脚注の「*」の落ちで、制限はこの命令にも効く（68000 の K4 と同じ型）。Dn を fmt が b・w・l・s のときだけにした
+  # 即値の長さは fmt の字でサイズの表を引く。P（packed）はサイズの表に無い（NOTES.md S14）。
+  # Operation「Absolute Value of Source → FPn」（p.306）なので、ea は r、FPn は w（ワードの型 fp_gen_ea の既定のまま）
+  - name: fabs
+    block: fpu
+    source: [306, 307, 308, 309, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fabs.{fmt} {ea},{dst}"
+    flow: next
+
+  # FABS の R/M = 0（register to register）。p.308「If R/M = 0, this field is unused and should be all zeros.」から、
+  # 1 ワード目の EFFECTIVE ADDRESS は reserved（000000）。Assembler Syntax「FABS.X FPm,FPn」（p.306）から fabs.x。
+  # 「FABS.X FPn」（オペランドが 1 つの書き方）の符号は、読んだページに無いので書いていない（NOTES.md S14）
+  - name: fabs
+    block: fpu
+    source: [306, 307, 308, 309, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fabs.x {src},{dst}"
+    flow: next
+
+  # FACOS（PDF p.310〜312）、命令の形の一覧（p.588）。（S14）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.311、p.588）は同じ並びで、ビット 6〜0 は 0011100。
+  # 使えるモード（R/M = 1）は p.311 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.311）から、fmt が b・w・l・s のときだけ。
+  # Operation「Arc Cosine of Source → FPn」（p.310）なので、ea は r、FPn は w
+  - name: facos
+    block: fpu
+    source: [310, 311, 312, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "facos.{fmt} {ea},{dst}"
+    flow: next
+
+  # FACOS の R/M = 0。p.311「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # p.312 の Destination Register field「If the single register syntax is used, Motorola assemblers set the source and
+  # destination fields to the same value.」で、「FACOS.X FPn」は「FACOS.X FPm,FPn」の 2 つの欄が等しいワードと同じ。
+  # 欄が等しいときの働きも「the input operand is taken from the specified floating-point data register, and the result
+  # is then written into the same register」（p.312）で、名前もオペランドの働きも変わらないので、行は分けず
+  # 2 つのオペランドで書いた（NOTES.md S14）
+  - name: facos
+    block: fpu
+    source: [310, 311, 312, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "facos.x {src},{dst}"
+    flow: next
+
+  # FADD（PDF p.313〜315）、命令の形の一覧（p.590）。（S14）
+  # 見出しの CPU は MC6888X, MC68040。図（p.314、p.590）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.315）の 0100010 FADD だけを書いた。1100010 FSADD・1100110 FDADD と「*FrADD」
+  # （*Supported by MC68040 only、p.313）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.315 の表で値が書かれている行（An だけ「—」）。FABS と同じく、表の下の脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」に当たる「*」の付いた行が無いので、どの行にも当てていない（NOTES.md S14）。
+  # 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # 脚注の「*」の落ちで、制限はこの命令にも効く（68000 の K4 と同じ型）。Dn を fmt が b・w・l・s のときだけにした
+  # Operation「Source + FPn → FPn」（p.313）なので、ea は r、FPn は rw
+  - name: fadd
+    block: fpu
+    source: [313, 314, 315, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fadd.{fmt} {ea},{dst}"
+    flow: next
+
+  # FADD の R/M = 0。p.314「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FADD.X FPm,FPn」（p.313）。FADD にオペランドが 1 つの書き方は無い
+  - name: fadd
+    block: fpu
+    source: [313, 314, 315, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fadd.x {src},{dst}"
+    flow: next
+
+  # FASIN（PDF p.316〜318）、命令の形の一覧（p.586）。（S14）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.317、p.586）は同じ並びで、ビット 6〜0 は 0001100。
+  # 使えるモード（R/M = 1）は p.318 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.318）から、fmt が b・w・l・s のときだけ。
+  # Operation「Arc Sine of the Source → FPn」（p.316）なので、ea は r、FPn は w
+  - name: fasin
+    block: fpu
+    source: [316, 317, 318, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fasin.{fmt} {ea},{dst}"
+    flow: next
+
+  # FASIN の R/M = 0。p.318「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FASIN.X FPn」は、FACOS と同じく p.318 の Destination Register field の文から、2 つの欄が等しいワードと同じと読み、
+  # 行は分けていない（NOTES.md S14）
+  - name: fasin
+    block: fpu
+    source: [316, 317, 318, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fasin.x {src},{dst}"
+    flow: next
+
+  # FATAN（PDF p.319〜321）、命令の形の一覧（p.586）。（S16。S14 で書かずに残したもの）
+  # 見出しの CPU は MC6888X, M68040FPSP。命令のページの図（p.320）のビット 6〜0 は 0001100 で、そのとおりに書くと
+  # FASIN の行とビット列がまったく同じになる。BRIEF.md の決まりで、両方の命令の図を比べた:
+  # FATAN は p.320 が 0001100、p.586 が 0001010（食い違う）。FASIN は p.317 と p.586 がどちらも 0001100（食い違わない）。
+  # 食い違う FATAN だけを、命令の形の一覧（p.586）のとおり 0001010 で書いた（NOTES.md S16）。
+  # 使えるモード（R/M = 1）は p.320 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.320）から、fmt が b・w・l・s のときだけ。
+  # Operation「Arc Tangent of Source → FPn」（p.319）なので、ea は r、FPn は w
+  - name: fatan
+    block: fpu
+    source: [319, 320, 321, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fatan.{fmt} {ea},{dst}"
+    flow: next
+
+  # FATAN の R/M = 0。p.320「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # p.321 の Destination Register field は FACOS と同じ文で、オペランドが 1 つの書き方は 2 つの欄が等しいワードと同じと読み、
+  # 行は分けていない。p.319 の Assembler Syntax の 3 行目「FATAN.X FPm,FPnz」は決めていない（NOTES.md S14）
+  - name: fatan
+    block: fpu
+    source: [319, 320, 321, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fatan.x {src},{dst}"
+    flow: next
+
+  # FATANH（PDF p.322〜324）、命令の形の一覧（p.587）。（S14）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.323、p.587）は同じ並びで、ビット 6〜0 は 0001101。
+  # 使えるモード（R/M = 1）は p.324 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.324）から、fmt が b・w・l・s のときだけ。
+  # Operation「Hyperbolic Arc Tangent of Source → FPn」（p.322）なので、ea は r、FPn は w
+  - name: fatanh
+    block: fpu
+    source: [322, 323, 324, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fatanh.{fmt} {ea},{dst}"
+    flow: next
+
+  # FATANH の R/M = 0。p.324「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FATANH.X FPn」は、FACOS と同じく p.324 の Destination Register field の文から、2 つの欄が等しいワードと同じと読み、
+  # 行は分けていない（NOTES.md S14）
+  - name: fatanh
+    block: fpu
+    source: [322, 323, 324, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fatanh.x {src},{dst}"
+    flow: next
+
+  # FBcc（PDF p.325〜326）、命令の形の一覧（p.593）、表 3-23（p.102）。（S15）
+  # 見出しの CPU は MC6888X, MC68040。図（p.326）は 1111 COPROCESSOR ID 0 1 SIZE CONDITIONAL PREDICATE（ビット 5〜0）。
+  # p.593 の図は CONDITIONAL PREDICATE の枠がビット 5〜1 にあり、ビット 0 の枠が無いように見える。
+  # 決まりのとおり命令のページの図（p.326）で書いた（NOTES.md S15）。
+  # Conditional Predicate field は「one of 32 conditional tests as defined in Table 3-23」（p.326）なので、p.102 を読み足し、
+  # 値の表 fp_condition（表 3-23 の 32 個）で引く。
+  # 変位: 「The value of the program counter used to calculate the destination address is the address of the branch
+  # instruction plus two.」「16- bit displacement is stored in the word immediately following the instruction operation word」
+  # 「32-bit displacement is stored in the two words immediately following」（p.325）から base: 2、長さは SIZE の字で決まる
+  - name: "fb{cc}"
+    block: fpu
+    source: [102, 325, 326, 593]
+    words: ["1111 cpid:3 01 size:1 cc:6"]
+    fields:
+      cpid: {kind: unsigned}
+      size: {kind: encoding, encoding: size_fbcc}
+      cc:   {kind: encoding, encoding: fp_condition}
+      disp: {kind: displacement, base: 2, size_from: size}
+    asm: "fb{cc}.{size} {disp}"
+    flow: branch
+    note: 'Assembler Syntax「FBcc.<size>,<label>」（p.325。size と label の間に「,」が印刷されている）。BSUN の例外は条件の検査の結果（p.325〜326）'
+
+  # FNOP（PDF p.404〜405）、命令の形の一覧（p.595）。書き手は、ビット列がすべて fb{cc} の行にも当たり、書式で書けない形
+  # として書かずに残した（NOTES.md S19）。作る順番の 5 の 68030 の④で裁定し（表 A-12 の独立した命令で、行が無いのは
+  # 表の不足）、書式に special_case_of を足して main で書いた（verification/registry/table_discrepancies_68030.yaml）。
+  # 図（p.405）は 1 ワード目 1111 COPROCESSOR ID 010 000000、2 ワード目 0000 0000 0000 0000。p.405 の NOTE「FNOP uses the same opcode
+  # as the FBcc.W < label > instruction, with cc = F (nontrapping false) and < label > = + 2 (which results in a displacement
+  # of 0).」から、fb{cc} の特別な場合（2 ワード目は fb{cc} の 16 ビットの変位のワード）。Assembler Syntax「FNOP」（p.404）
+  - name: fnop
+    block: fpu
+    source: [404, 405, 595]
+    words:
+      - "1111 cpid:3 010 000000"
+      - "0000 0000 0000 0000"
+    fields:
+      cpid: {kind: unsigned}
+    special_case_of: "fb{cc}"
+    asm: "fnop"
+    flow: next
+
+  # FCMP（PDF p.327〜329）、命令の形の一覧（p.590）。（S16。S15 で書かずに残したもの）
+  # 見出しの CPU は MC6888X, MC68040。命令のページの図（p.328）のビット 6〜0 は 0001100 で、そのとおりに書くと
+  # FASIN の行とビット列がまったく同じになる。BRIEF.md の決まりで、両方の命令の図を比べた:
+  # FCMP は p.328 が 0001100、p.590 が 0111000（食い違う）。FASIN は p.317 と p.586 がどちらも 0001100（食い違わない）。
+  # 食い違う FCMP だけを、命令の形の一覧（p.590）のとおり 0111000 で書いた（NOTES.md S16）。
+  # 使えるモード（R/M = 1）は p.329 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.329）から、fmt が b・w・l・s のときだけ。
+  # Operation「FPn – Source」（p.327）、Description「The result of the subtraction is not retained」（p.327）なので、
+  # ea は r、FPn も r（型の既定の w を上書きした）
+  - name: fcmp
+    block: fpu
+    source: [327, 328, 329, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0111000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: r}
+    asm: "fcmp.{fmt} {ea},{dst}"
+    flow: next
+
+  # FCMP の R/M = 0。p.329「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FCMP.X FPm,FPn」（p.327）。FCMP にオペランドが 1 つの書き方は無い
+  - name: fcmp
+    block: fpu
+    source: [327, 328, 329, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0111000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: r}
+    size: x
+    asm: "fcmp.x {src},{dst}"
+    flow: next
+
+  # FCOS（PDF p.330〜332）、命令の形の一覧（p.588）。（S15）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.331、p.588）は同じ並びで、ビット 6〜0 は 0011101。
+  # 使えるモード（R/M = 1）は p.332 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.332）から、fmt が b・w・l・s のときだけ。
+  # Operation「Cosine of Source → FPn」（p.330）なので、ea は r、FPn は w
+  - name: fcos
+    block: fpu
+    source: [330, 331, 332, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fcos.{fmt} {ea},{dst}"
+    flow: next
+
+  # FCOS の R/M = 0。p.332「If R/M = 0, this field is unused and should contain zeros.」から ea は reserved（000000）。
+  # 「FCOS.X FPn」は、FACOS（S14）と同じく p.332 の Destination Register field の文から、2 つの欄が等しいワードと同じと読み、
+  # 行は分けていない（NOTES.md S14）
+  - name: fcos
+    block: fpu
+    source: [330, 331, 332, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fcos.x {src},{dst}"
+    flow: next
+
+  # FCOSH（PDF p.333〜335）、命令の形の一覧（p.588）。（S16。S15 で書かずに残したもの）
+  # 見出しの CPU は MC6888X, M68040FPSP。命令のページの図（p.334）のビット 6〜0 は 0011101 で、そのとおりに書くと
+  # FCOS の行とビット列がまったく同じになる。BRIEF.md の決まりで、両方の命令の図を比べた:
+  # FCOSH は p.334 が 0011101、p.588 が 0011001（食い違う）。FCOS は p.331 と p.588 がどちらも 0011101（食い違わない）。
+  # 食い違う FCOSH だけを、命令の形の一覧（p.588）のとおり 0011001 で書いた（NOTES.md S16）。
+  # 使えるモード（R/M = 1）は p.334 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.334）から、fmt が b・w・l・s のときだけ。
+  # Operation「Hyperbolic Cosine of Source → FPn」（p.333）なので、ea は r、FPn は w
+  - name: fcosh
+    block: fpu
+    source: [333, 334, 335, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fcosh.{fmt} {ea},{dst}"
+    flow: next
+
+  # FCOSH の R/M = 0。p.334「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FCOSH.X FPn」は、FACOS（S14）と同じく p.335 の Destination Register field の文から、2 つの欄が等しいワードと同じと読み、
+  # 行は分けていない（NOTES.md S14）
+  - name: fcosh
+    block: fpu
+    source: [333, 334, 335, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fcosh.x {src},{dst}"
+    flow: next
+
+  # FDBcc（PDF p.336〜337）は書いていない。変位の起点が、命令のページの文の中で食い違う（p.336「the address of the
+  # displacement word」、p.337「from the address of the instruction plus two」）。図（p.337、p.594）には起点が無く、
+  # 出典の数で決められない（NOTES.md S15）
+  #
+  # 作る順番の 5 で、正誤表の E1（docs/modeled-scope.md。「FDBcc の変位の基準は命令のアドレス + 4」）で起点を決め、
+  # main で書いた。ほかの値は、図（p.337）の「1111 COPROCESSOR ID 001001 COUNT REGISTER」「0000000000 CONDITIONAL
+  # PREDICATE」「16-BIT DISPLACEMENT」（書き手は p.594 も同じと書き留めた）、Assembler Syntax「FDBcc Dn, < label >」と
+  # Attributes「Unsized」（p.336）、Conditional Predicate field「one of the 32 floating-point conditional tests」（p.337）
+  # から。Dn は下位 16 ビットを 1 減らす（p.336）ので rw
+  - name: "fdb{cc}"
+    block: fpu
+    source: [102, 336, 337, 594]
+    words:
+      - "1111 cpid:3 001001 reg:3"
+      - "0000000000 cc:6"
+    fields:
+      cpid: {kind: unsigned}
+      reg:  {kind: register, file: d, access: rw}
+      cc:   {kind: encoding, encoding: fp_condition}
+      disp: {kind: displacement, base: 4, bits: 16, words: 1}
+    asm: "fdb{cc} {reg},{disp}"
+    flow: branch
+
+  # FDIV（PDF p.338〜341）、命令の形の一覧（p.591）。（S15）
+  # 見出しの CPU は MC6888X, MC68040。図（p.339、p.591）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.341）の 0100000 FDIV だけを書いた。1100000 FSDIV・1100100 FDDIV と「*FrDIV」
+  # （*Supported by MC68040 only、p.338）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.340 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.340）から、fmt が b・w・l・s のときだけ。
+  # Operation「FPn ÷ Source → FPn」（p.338）なので、ea は r、FPn は rw
+  - name: fdiv
+    block: fpu
+    source: [338, 339, 340, 341, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fdiv.{fmt} {ea},{dst}"
+    flow: next
+
+  # FDIV の R/M = 0。p.340「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FDIV.X FPm,FPn」（p.338）。FDIV にオペランドが 1 つの書き方は無い
+  - name: fdiv
+    block: fpu
+    source: [338, 339, 340, 341, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fdiv.x {src},{dst}"
+    flow: next
+
+  # FETOX（PDF p.342〜344）、命令の形の一覧（p.587）。（S16。S15 で書かずに残したもの）
+  # 見出しの CPU は MC6888X, M68040FPSP。命令のページの図（p.343）のビット 6〜0 は 0001100 で、そのとおりに書くと
+  # FASIN の行とビット列がまったく同じになる。BRIEF.md の決まりで、両方の命令の図を比べた:
+  # FETOX は p.343 が 0001100、p.587 が 0010000（食い違う）。FASIN は p.317 と p.586 がどちらも 0001100（食い違わない）。
+  # 食い違う FETOX だけを、命令の形の一覧（p.587）のとおり 0010000 で書いた（NOTES.md S16）。
+  # 使えるモード（R/M = 1）は p.343 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.343）から、fmt が b・w・l・s のときだけ。
+  # Operation「e^Source → FPn」（p.342）なので、ea は r、FPn は w
+  - name: fetox
+    block: fpu
+    source: [342, 343, 344, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0010000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fetox.{fmt} {ea},{dst}"
+    flow: next
+
+  # FETOX の R/M = 0。p.343「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FETOX.X FPn」（p.342）は、FACOS（S14）と同じく p.344 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fetox
+    block: fpu
+    source: [342, 343, 344, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0010000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fetox.x {src},{dst}"
+    flow: next
+
+  # FETOXM1（PDF p.345〜347）、命令の形の一覧（p.586）。（S16）
+  # 見出しの CPU は MC6888X, M68040FPSP。命令のページの図（p.346）のビット 6〜0 は 0001100 で、そのとおりに書くと
+  # FASIN の行とビット列がまったく同じになる。BRIEF.md の決まりで、両方の命令の図を比べた:
+  # FETOXM1 は p.346 が 0001100、p.586 が 0001000（食い違う）。FASIN は p.317 と p.586 がどちらも 0001100（食い違わない）。
+  # 食い違う FETOXM1 だけを、命令の形の一覧（p.586）のとおり 0001000 で書いた（NOTES.md S16）。
+  # 使えるモード（R/M = 1）は p.346 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.346）から、fmt が b・w・l・s のときだけ。
+  # Operation「e^Source – 1 → FPn」（p.345）なので、ea は r、FPn は w
+  - name: fetoxm1
+    block: fpu
+    source: [345, 346, 347, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fetoxm1.{fmt} {ea},{dst}"
+    flow: next
+
+  # FETOXM1 の R/M = 0。p.346「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FETOXM1.X FPn」（p.345）は、FACOS（S14）と同じく p.347 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fetoxm1
+    block: fpu
+    source: [345, 346, 347, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fetoxm1.x {src},{dst}"
+    flow: next
+
+  # FGETEXP（PDF p.348〜350）、命令の形の一覧（p.589）。（S16）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.349、p.589）は同じ並びで、ビット 6〜0 は 0011110。
+  # 使えるモード（R/M = 1）は p.349 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.349）から、fmt が b・w・l・s のときだけ。
+  # Operation「Exponent of Source → FPn」（p.348）なので、ea は r、FPn は w
+  - name: fgetexp
+    block: fpu
+    source: [348, 349, 350, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fgetexp.{fmt} {ea},{dst}"
+    flow: next
+
+  # FGETEXP の R/M = 0。p.349「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FGETEXP.X FPn」（p.348）は、FACOS（S14）と同じく p.350 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fgetexp
+    block: fpu
+    source: [348, 349, 350, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fgetexp.x {src},{dst}"
+    flow: next
+
+  # FGETMAN（PDF p.351〜353）、命令の形の一覧（p.589）。（S16）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.352、p.589）は同じ並びで、ビット 6〜0 は 0011111。
+  # 使えるモード（R/M = 1）は p.352 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.352）から、fmt が b・w・l・s のときだけ。
+  # Operation「Mantissa of Source → FPn」（p.351）なので、ea は r、FPn は w
+  - name: fgetman
+    block: fpu
+    source: [351, 352, 353, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011111"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fgetman.{fmt} {ea},{dst}"
+    flow: next
+
+  # FGETMAN の R/M = 0。p.352「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FGETMAN.X FPn」（p.351）は、FACOS（S14）と同じく p.353 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fgetman
+    block: fpu
+    source: [351, 352, 353, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011111"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fgetman.x {src},{dst}"
+    flow: next
+
+  # FINT（PDF p.354〜356）、命令の形の一覧（p.585）。（S16）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.355、p.585）は同じ並びで、ビット 6〜0 は 0000001。
+  # 使えるモード（R/M = 1）は p.356 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.356）から、fmt が b・w・l・s のときだけ。
+  # Operation「Integer Part of Source → FPn」（p.354）なので、ea は r、FPn は w。
+  # 丸めは FPCR の丸めのモードによる（p.354）が、表には関係しない
+  - name: fint
+    block: fpu
+    source: [354, 355, 356, 585]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0000001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fint.{fmt} {ea},{dst}"
+    flow: next
+
+  # FINT の R/M = 0。p.356「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FINT.X FPn」（p.354）は、FACOS（S14）と同じく p.356 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fint
+    block: fpu
+    source: [354, 355, 356, 585]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0000001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fint.x {src},{dst}"
+    flow: next
+
+  # FINTRZ（PDF p.357〜359）、命令の形の一覧（p.585）。（S16）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.358、p.585）は同じ並びで、ビット 6〜0 は 0000011。
+  # 使えるモード（R/M = 1）は p.359 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.359）から、fmt が b・w・l・s のときだけ。
+  # Operation「Integer Part of Source → FPn」（p.357）なので、ea は r、FPn は w
+  - name: fintrz
+    block: fpu
+    source: [357, 358, 359, 585]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0000011"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fintrz.{fmt} {ea},{dst}"
+    flow: next
+
+  # FINTRZ の R/M = 0。p.359「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FINTRZ.X FPn」（p.357）は、FACOS（S14）と同じく p.359 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fintrz
+    block: fpu
+    source: [357, 358, 359, 585]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0000011"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fintrz.x {src},{dst}"
+    flow: next
+
+  # FLOG10（PDF p.360〜362）、命令の形の一覧（p.588）。（S16）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.361、p.588）は同じ並びで、ビット 6〜0 は 0010101。
+  # 使えるモード（R/M = 1）は p.361 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.361）から、fmt が b・w・l・s のときだけ。
+  # Operation「Log10 of Source → FPn」（p.360）なので、ea は r、FPn は w
+  - name: flog10
+    block: fpu
+    source: [360, 361, 362, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0010101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "flog10.{fmt} {ea},{dst}"
+    flow: next
+
+  # FLOG10 の R/M = 0。p.361「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FLOG10.X FPn」（p.360）は、FACOS（S14）と同じく p.362 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: flog10
+    block: fpu
+    source: [360, 361, 362, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0010101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "flog10.x {src},{dst}"
+    flow: next
+
+  # FLOG2（PDF p.363〜365）、命令の形の一覧（p.588）。（S17）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.364、p.588）は同じ並びで、ビット 6〜0 は 0010110。
+  # 使えるモード（R/M = 1）は p.364 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.364）から、fmt が b・w・l・s のときだけ。
+  # Operation「Log2 of Source → FPn」（p.363）なので、ea は r、FPn は w
+  - name: flog2
+    block: fpu
+    source: [363, 364, 365, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0010110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "flog2.{fmt} {ea},{dst}"
+    flow: next
+
+  # FLOG2 の R/M = 0。p.364「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FLOG2.X FPn」（p.363）は、FACOS（S14）と同じく p.365 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: flog2
+    block: fpu
+    source: [363, 364, 365, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0010110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "flog2.x {src},{dst}"
+    flow: next
+
+  # FLOGN（PDF p.366〜368）、命令の形の一覧（p.588）。（S17）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.367、p.588）は同じ並びで、ビット 6〜0 は 0010100。
+  # 使えるモード（R/M = 1）は p.367 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.367）から、fmt が b・w・l・s のときだけ。
+  # Operation「Loge of Source → FPn」（p.366）なので、ea は r、FPn は w
+  - name: flogn
+    block: fpu
+    source: [366, 367, 368, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0010100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "flogn.{fmt} {ea},{dst}"
+    flow: next
+
+  # FLOGN の R/M = 0。p.367「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FLOGN.X FPn」（p.366）は、FACOS（S14）と同じく p.368 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: flogn
+    block: fpu
+    source: [366, 367, 368, 588]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0010100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "flogn.x {src},{dst}"
+    flow: next
+
+  # FLOGNP1（PDF p.369〜371）、命令の形の一覧（p.586）。（S17）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.370、p.586）は同じ並びで、ビット 6〜0 は 0000110。
+  # 使えるモード（R/M = 1）は p.371 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.371）から、fmt が b・w・l・s のときだけ。
+  # Operation「Loge of (Source + 1) → FPn」（p.369）なので、ea は r、FPn は w
+  - name: flognp1
+    block: fpu
+    source: [369, 370, 371, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0000110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "flognp1.{fmt} {ea},{dst}"
+    flow: next
+
+  # FLOGNP1 の R/M = 0。p.371「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FLOGNP1.X FPn」（p.369）は、FACOS（S14）と同じく p.371 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: flognp1
+    block: fpu
+    source: [369, 370, 371, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0000110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "flognp1.x {src},{dst}"
+    flow: next
+
+  # FMOD（PDF p.372〜374）、命令の形の一覧（p.589）。（S17）
+  # 見出しの CPU は MC6888X, M68040FPSP。命令のページの図（p.373）の 2 ワード目のビット 6〜0 は 0101101、
+  # 命令の形の一覧（p.589）は 0100001 で食い違う。BRIEF.md の決まりのとおり命令のページの図（p.373）の 0101101 で書いた。
+  # 0101101 は fpu のほかの行（S12〜S17）とビット列が同じにならない。食い違いは NOTES.md S17。
+  # 作る順番の 5 で、正誤表の E2（docs/modeled-scope.md。「FMOD の 2 ワード目のビット 6〜0 は 0100001」）を main で当て、
+  # 下の 2 行の op を 0100001 にした（書き手の行は 0101101）
+  # 使えるモード（R/M = 1）は p.374 の表で値が書かれている行（An だけ「—」）。p.374 の表の Dn には「*」が無く、
+  # 表の下の脚注「*Only if < fmt > is byte, word, long, or single.」はどの行にも当たらない。FABS・FADD（S14）と同じく、
+  # Dn を条件なしで書いた（NOTES.md S17）。
+  # 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # 脚注の「*」の落ちで、制限はこの命令にも効く（68000 の K4 と同じ型）。Dn を fmt が b・w・l・s のときだけにした
+  # Operation「Modulo Remainder of (FPn ÷ Source) → FPn」（p.372）なので、ea は r、FPn は rw
+  - name: fmod
+    block: fpu
+    source: [372, 373, 374, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fmod.{fmt} {ea},{dst}"
+    flow: next
+    note: '商の符号と下位 7 ビットを FPSR の quotient byte に入れる（p.372〜373）'
+
+  # FMOD の R/M = 0。p.374「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FMOD.X FPm,FPn」（p.372）。FMOD にオペランドが 1 つの書き方は無い
+  - name: fmod
+    block: fpu
+    source: [372, 373, 374, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fmod.x {src},{dst}"
+    flow: next
+
+  # FMOVE（Move Floating-Point Data Register、PDF p.375〜381）、命令の形の一覧（p.591、p.592）。（S18）
+  # 見出しの CPU は MC6888X, MC68040。< EA > TO REGISTER の図（p.377、p.591）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.378）の 0000000 FMOVE だけを書いた。1000000 FSMOVE・1000100 FDMOVE と「*FrMOVE」
+  # （*Supported by MC68040 only、p.375）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.377 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.377）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.378）は fp_format と同じ 7 つの値。Operation「Source → Destination」（p.375）なので、
+  # ea は r、FPn は w（型の既定のまま）
+  - name: fmove
+    block: fpu
+    source: [375, 376, 377, 378, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0000000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fmove.{fmt} {ea},{dst}"
+    flow: next
+
+  # FMOVE のレジスターどうし（R/M = 0）。書き手は、Assembler Syntax（p.375）にこの書き方が無いので書かずに残した
+  # （NOTES.md S18）。作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # R/M の文（p.377「0 — The operation is register to register」）、Source Specifier の文（p.378「If R/M = 0, specifies the
+  # source floating-point data register.」）、Opmode の文（p.378「0000000 FMOVE」）で符号が決まる。ea は、ほかの算術の
+  # 命令と同じく R/M = 0 で使わない欄として 000000。書き方は、ほかの R/M = 0 の行と同じ「.x FPm,FPn」
+  - name: fmove
+    block: fpu
+    source: [375, 377, 378, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0000000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fmove.x {src},{dst}"
+    flow: next
+
+  # FMOVE の R/M = 0（register to register、p.377 の R/M field）は書いていない。p.375 の Assembler Syntax に
+  # レジスターからレジスターへの書き方（名前の後ろの字とオペランドの並び）が無いため（NOTES.md S18）
+
+  # FMOVE の REGISTER—TO—MEMORY（PDF p.378〜381）、命令の形の一覧（p.592）。（S18）
+  # 1 ワード目は、命令のページの図（p.380）では「1 1 1 COPROCESSOR ID(12〜10) 1 0 0 0 EA」、命令の形の一覧（p.592）では
+  # 「1 1 1 1 0 0 1 0 0 0 EA」（ID の欄が無い）で食い違う。BRIEF.md の決まりのとおり命令のページの図（p.380）で書いた。
+  # このとおりだと fpu のほかの行とビット列が同じにならない（2 ワード目のビット 15〜13 が 011 で、ほかの行と分かれる）ので、
+  # 一覧の図に書き直す決まりには当たらない。ただし base のブロック（1110 で始まる行）とは、cpid のビット 12 が 0 のとき
+  # 1 ワード目が重なりうる（違うブロックなので決まりの対象外。NOTES.md S18）。正誤表の E3 は当てていない。
+  # 作る順番の 5 で、正誤表の E3（docs/modeled-scope.md。「コプロセッサー ID はビット 9〜11、ビット 12 は 1」）を
+  # main で当て、下の 3 行の 1 ワード目を「1111 cpid:3 000 ea:6」にした（書き手の行は「111 cpid:3 1 000 ea:6」）
+  # 2 ワード目は p.380 で「0 1 1 DESTINATION FORMAT(12〜10) SOURCE REGISTER(9〜7) K-FACTOR(6〜0)」（p.592 も位置は同じ）。
+  # k-Factor field（p.381）「For any other destination format, this field should be set to all zeros.」から、
+  # パック以外の形式（値の表 fp_dest_format）では k-factor を reserved（0000000）にした。パックの 011（静的）と
+  # 111（動的）は、k-factor の読み方とオペランドが変わるので、形式を固定のビットにして別の行にした。
+  # 使えるモードは p.380 の表で値が書かれている行（An・#<data>・PC の行は「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.380）から、fmt が b・w・l・s のときだけ。
+  # Register-to-Memory Operation「stores it at the destination effective address」（p.378）なので ea は w、FPm は r
+  - name: fmove
+    block: fpu
+    source: [375, 378, 379, 380, 381, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "011 fmt:3 src:3 k:7"
+    fields:
+      cpid: {kind: unsigned}
+      fmt: {kind: encoding, encoding: fp_dest_format}
+      src: {kind: register, file: fp, access: r}
+      k: {kind: reserved, value: "0000000"}
+      ea: {kind: ea, access: w, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l]}
+    asm: "fmove.{fmt} {src},{ea}"
+    flow: next
+
+  # FMOVE の REGISTER—TO—MEMORY で、Destination Format が 011（Packed-Decimal Real with Static k-Factor (P{#k})、p.380）。
+  # k-Factor field（p.381）「For a static k-factor, this field is encoded with a twos-complement integer」から k は signed。
+  # Assembler Syntax「FMOVE.P FPm, < ea > {k}」（p.375）から asm を書いた（p.380 の「P{#k}」の「#」は付けていない。NOTES.md S18）。
+  # P のときは Dn* の脚注から Dn は使えない。オペランドのサイズは p（sizes.yaml の pending。即値のモードは無い）
+  - name: fmove
+    block: fpu
+    source: [375, 378, 379, 380, 381, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "011 011 src:3 k:7"
+    fields:
+      cpid: {kind: unsigned}
+      src: {kind: register, file: fp, access: r}
+      k: {kind: signed}
+      ea: {kind: ea, access: w,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: p
+    # main で直した（2026-11-29 にユーザーが裁定。verification/audit/reviews/2026-11-28-rom-kinds-review.md の 7）:
+    # 静的な k 因子は、p.380 の「P{#k}」のとおり「#」を付ける
+    asm: "fmove.p {src},{ea}{{#{k}}}"
+    flow: next
+
+  # FMOVE の REGISTER—TO—MEMORY で、Destination Format が 111（Packed-Decimal Real with Dynamic k-Factor (P{Dn})、p.380）。
+  # p.381「The format of this field for a dynamic k-factor is: r r r 0 0 0 0 where "rrr" is the number of the main
+  # processor data register that contains the k-factor value.」から、ビット 6〜4 をデータレジスター、ビット 3〜0 を固定の 0000 にした。
+  # Assembler Syntax「FMOVE.P FPm, < ea > {Dn}」（p.375）
+  - name: fmove
+    block: fpu
+    source: [375, 378, 379, 380, 381, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "011 111 src:3 kreg:3 0000"
+    fields:
+      cpid: {kind: unsigned}
+      src: {kind: register, file: fp, access: r}
+      kreg: {kind: register, file: d, access: r}
+      ea: {kind: ea, access: w,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: p
+    asm: "fmove.p {src},{ea}{{{kreg}}}"
+    flow: next
+
+  # FMOVE（Move Floating-Point System Control Register、PDF p.382〜384）、命令の形の一覧（p.592）。（S18）
+  # 図（p.382、p.592）は同じ並び（1 ワード目 1111 COPROCESSOR ID 000 EA、2 ワード目 1 0 dr REGISTER SELECT 0000000000）。
+  # dr（p.384）はオペランドの並びを変えるので固定のビットにして 2 行に分けた。Register Select field（p.384）は
+  # 値の表 fp_control_register で引く（FPCR だけ。FPSR・FPIAR は書いていない。NOTES.md S18）。
+  # Attributes「Size = (Long)」（p.382）、Assembler Syntax「FMOVE.L < ea > ,FPCR」「FMOVE.L FPCR, < ea >」（p.382）。
+  # dr = 0（From < ea > to the specified system control register）: 使えるモードは p.383 の上の表で値が書かれている行。
+  # An は「An*」で、脚注「*Only if the source register is the floating-point instruction address register.」から、
+  # 値の表に FPIAR が無い今は書いていない（NOTES.md S18）
+  - name: fmove
+    block: fpu
+    source: [382, 383, 384, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "100 rs:3 0000000000"
+    fields:
+      cpid: {kind: unsigned}
+      rs: {kind: encoding, encoding: fp_control_register}
+      ea: {kind: ea, access: r,
+           modes: [dn, {mode: an, when: {rs: [fpiar]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    size: l
+    asm: "fmove.l {ea},{rs}"
+    flow: next
+
+  # 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）: FPSR・FPIAR を値の表に足し、
+  # 上と下の行に、p.383 の表の An*（脚注「*Only if the source register is the floating-point instruction address register.」）を
+  # rs が fpiar のときだけとして足した
+  # dr = 1（From the specified system control register to < ea >）: 使えるモードは p.383 の下の表で値が書かれている行
+  # （#<data> と PC の行は「—」）。An* は dr = 0 と同じ理由で書いていない
+  - name: fmove
+    block: fpu
+    source: [382, 383, 384, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "101 rs:3 0000000000"
+    fields:
+      cpid: {kind: unsigned}
+      rs: {kind: encoding, encoding: fp_control_register}
+      ea: {kind: ea, access: w,
+           modes: [dn, {mode: an, when: {rs: [fpiar]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l]}
+    size: l
+    asm: "fmove.l {rs},{ea}"
+    flow: next
+
+  # FMOVECR（PDF p.385〜386）、命令の形の一覧（p.585）。（S18）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.385、p.585）は同じ並び（1 ワード目 1111 COPROCESSOR ID 0000000000、
+  # 2 ワード目 010111 DESTINATION REGISTER ROM OFFSET）。1 ワード目のビット 8〜0 はどちらの図でも 0 と決まっているので固定のビット。
+  # ROM Offset field（p.386）は表に無い値も「reserved for the use of Motorola」で、命令としては実行される
+  # （「These undefined values yield the value 0.0 in the M68040FPSP」）と読み、値の表にせず unsigned で書いた（NOTES.md S18）。
+  # Assembler Syntax「FMOVECR.X # < ccc > ,FPn」、Attributes「Format = (Extended)」（p.385）。
+  # Operation「ROM Constant → FPn」（p.385）なので FPn は w。
+  # 2 ワード目のビット 15〜10 の 010111 は、fp_gen_ea の Source Specifier が 111 のワードに当たるが、fp_format に 111 が無いので重ならない
+  - name: fmovecr
+    block: fpu
+    source: [385, 386, 585]
+    words:
+      - "1111 cpid:3 000 000000"
+      - "010111 dst:3 offset:7"
+    fields:
+      cpid: {kind: unsigned}
+      dst: {kind: register, file: fp, access: w}
+      offset: {kind: unsigned}
+    size: x
+    asm: "fmovecr.x #{offset},{dst}"
+    flow: next
+
+  # FMOVEM（Move Multiple Floating-Point Data Registers、PDF p.387〜392）、命令の形の一覧（p.592 の DATA REGISTERS）。（S19）
+  # 見出しの CPU は MC6888X, MC68040。図（p.388、p.592）は同じ並び（1 ワード目 1111 COPROCESSOR ID 000 EA、
+  # 2 ワード目 1 1 dr MODE(12〜11) 0 0 0 REGISTER LIST(7〜0)）。
+  # dr field（p.390）: 0 memory → FPU、1 FPU → memory。オペランドの並びが変わるので固定のビット。
+  # Mode field（p.390）: 00 Static, predecrement、01 Dynamic, predecrement、10 Static, postincrement or control、
+  # 11 Dynamic, postincrement or control。上のビット（静的か動的か）は REGISTER LIST の読み方を、下のビットは
+  # マスクの向きと使えるモードを変えるので、どちらも固定のビットにして行を分けた（NOTES.md S19）。
+  # p.388「If the effective address is the predecrement mode, only a register- to-memory operation is allowed.」と、
+  # p.389 の Memory-to-Register の表で -(An) が「—」なので、dr = 0 で Mode が 00・01 のワードは書いていない（未定義）。
+  # Register List field（p.390）の表: Static, –(An) は左（ビット 7）から FP7〜FP0、Static, (An)+, or Control は
+  # FP0〜FP7、Dynamic は「0 r r r 0 0 0 0」（rrr は整数のデータレジスターの番号）。
+  # Assembler Syntax（p.387）「FMOVEM.X < list > , < ea >」「FMOVEM.X Dn, < ea >」「FMOVEM.X < ea > , < list >」
+  # 「FMOVEM.X < ea > ,Dn」、Attributes「Format = (Extended)」（p.387）から size: x、名前に .x を付けた。
+  # 動的のリストのデータレジスターは、マスクを持つレジスター（p.390「contained in the least significant eight bits of
+  # the specified main processor data register」）なので access は r。
+
+  # dr = 1、Mode = 00（静的、予備減分）。使えるモードは p.389 の Register-to-Memory の表のうち -(An) だけ
+  # （Mode field の「predecrement addressing mode」）
+  - name: fmovem
+    block: fpu
+    source: [387, 388, 389, 390, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "11 1 00 000 list:8"
+    fields:
+      cpid: {kind: unsigned}
+      list: {kind: register_list, files: [fp7, fp6, fp5, fp4, fp3, fp2, fp1, fp0]}
+      ea: {kind: ea, access: w, modes: [predecrement]}
+    size: x
+    asm: "fmovem.x {list},{ea}"
+    flow: next
+
+  # dr = 1、Mode = 01（動的、予備減分）
+  - name: fmovem
+    block: fpu
+    source: [387, 388, 389, 390, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "11 1 01 000 0 kreg:3 0000"
+    fields:
+      cpid: {kind: unsigned}
+      kreg: {kind: register, file: d, access: r}
+      ea: {kind: ea, access: w, modes: [predecrement]}
+    size: x
+    asm: "fmovem.x {kreg},{ea}"
+    flow: next
+
+  # dr = 1、Mode = 10（静的、制御）。使えるモードは p.389 の Register-to-Memory の表で値が書かれている行のうち、
+  # -(An) を除いたもの（Mode field の「postincrement or control」。(An)+ は表で「—」）
+  - name: fmovem
+    block: fpu
+    source: [387, 388, 389, 390, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "11 1 10 000 list:8"
+    fields:
+      cpid: {kind: unsigned}
+      list: {kind: register_list, files: [fp0, fp1, fp2, fp3, fp4, fp5, fp6, fp7]}
+      ea: {kind: ea, access: w, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    size: x
+    asm: "fmovem.x {list},{ea}"
+    flow: next
+
+  # dr = 1、Mode = 11（動的、制御）
+  - name: fmovem
+    block: fpu
+    source: [387, 388, 389, 390, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "11 1 11 000 0 kreg:3 0000"
+    fields:
+      cpid: {kind: unsigned}
+      kreg: {kind: register, file: d, access: r}
+      ea: {kind: ea, access: w, modes: [an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+    size: x
+    asm: "fmovem.x {kreg},{ea}"
+    flow: next
+
+  # dr = 0、Mode = 10（静的、事後増分か制御）。使えるモードは p.389 の Memory-to-Register の表で値が書かれている行
+  # （Dn・An・-(An)・#<data> は「—」）
+  - name: fmovem
+    block: fpu
+    source: [387, 388, 389, 390, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "11 0 10 000 list:8"
+    fields:
+      cpid: {kind: unsigned}
+      list: {kind: register_list, files: [fp0, fp1, fp2, fp3, fp4, fp5, fp6, fp7]}
+      ea: {kind: ea, access: r,
+           modes: [an_indirect, postincrement, an_displacement, an_index, absolute_w, absolute_l,
+                   pc_displacement, pc_index]}
+    size: x
+    asm: "fmovem.x {ea},{list}"
+    flow: next
+
+  # dr = 0、Mode = 11（動的、事後増分か制御）
+  - name: fmovem
+    block: fpu
+    source: [387, 388, 389, 390, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "11 0 11 000 0 kreg:3 0000"
+    fields:
+      cpid: {kind: unsigned}
+      kreg: {kind: register, file: d, access: r}
+      ea: {kind: ea, access: r,
+           modes: [an_indirect, postincrement, an_displacement, an_index, absolute_w, absolute_l,
+                   pc_displacement, pc_index]}
+    size: x
+    asm: "fmovem.x {ea},{kreg}"
+    flow: next
+
+  # FMOVEM の制御レジスター（PDF p.393〜395）、命令の形の一覧（p.592）。書き手は、制御レジスターの略称が読んだページに
+  # 無いので書かずに残した（NOTES.md S19）。作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # 図（p.394）は 1 ワード目 1111 COPROCESSOR ID 000 EA、2 ワード目 1 0 dr REGISTER LIST(12〜10) 0000000000。
+  # 1 つだけを選んだ値は FMOVE の制御レジスターの行が受け持つ（p.393）ので、値の表 fp_control_list は 2 つ以上を選んだ値だけ。
+  # 使えるモード: p.394（メモリーからレジスター）と p.395（レジスターからメモリー）の表で値が書かれている行。Dn* と An** は
+  # 脚注で 1 つだけを選んだときだけなので、ここには無い。表と文（「control addressing modes or the postincrement」など）は
+  # 食い違うが、68000 の K6 の裁定（モードの表が正しく、文が誤り）に合わせて表のとおりにした。
+  # ただし、メモリーからレジスターへの #<data> は、選んだレジスターの数で即値の長さが変わり、今の書式では書けないので
+  # 入れていない（残った件として DEVELOPMENT.md に書いた）
+  - name: fmovem
+    block: fpu
+    source: [15, 393, 394, 395, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "100 list:3 0000000000"
+    fields:
+      cpid: {kind: unsigned}
+      list: {kind: encoding, encoding: fp_control_list}
+      ea: {kind: ea, access: r,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l,
+                   pc_displacement, pc_index]}
+    size: l
+    asm: "fmovem.l {ea},{list}"
+    flow: next
+  - name: fmovem
+    block: fpu
+    source: [15, 393, 394, 395, 592]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "101 list:3 0000000000"
+    fields:
+      cpid: {kind: unsigned}
+      list: {kind: encoding, encoding: fp_control_list}
+      ea: {kind: ea, access: w,
+           modes: [an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: l
+    asm: "fmovem.l {list},{ea}"
+    flow: next
+
+  # FMOVEM（Move Multiple Floating-Point Control Registers、PDF p.393〜395）、命令の形の一覧（p.592 の CONTROL REGISTERS）
+  # は書いていない。Register List field（p.395）の 3 つのレジスターの略称（出力する字）が読んだページに無いこと、
+  # 1 つだけ選んだリストは FMOVE（System Control Register）と同じ符号になる（p.393）ことから（NOTES.md S19）
+
+  # FMUL（PDF p.396〜399）、命令の形の一覧（p.591）。（S19）
+  # 見出しの CPU は MC6888X, MC68040。図（p.397、p.591）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.399）の 0100011 FMUL だけを書いた。1100011 FSMUL・1100111 FDMUL と「*FrMUL」
+  # （*Supported by MC68040 only、p.396）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.398 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.398）から、fmt が b・w・l・s のときだけ。
+  # Operation「Source x FPn → FPn」（p.396）なので、ea は r、FPn は rw
+  - name: fmul
+    block: fpu
+    source: [396, 397, 398, 399, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100011"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fmul.{fmt} {ea},{dst}"
+    flow: next
+
+  # FMUL の R/M = 0。p.398「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FMUL.X FPm,FPn」（p.396）。FMUL にオペランドが 1 つの書き方は無い
+  - name: fmul
+    block: fpu
+    source: [396, 397, 398, 399, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100011"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fmul.x {src},{dst}"
+    flow: next
+
+  # FNEG（PDF p.400〜403）、命令の形の一覧（p.591）。（S19）
+  # 見出しの CPU は MC6888X, MC68040。図（p.401、p.591）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.403）の 0011010 FNEG だけを書いた。1011010 FSNEG・1011110 FDNEG と「*FrNEG」
+  # （*Supported by MC68040 only、p.400）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.402 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.402）から、fmt が b・w・l・s のときだけ。
+  # Operation「– (Source) → FPn」（p.400）なので、ea は r、FPn は w（型の既定のまま）
+  - name: fneg
+    block: fpu
+    source: [400, 401, 402, 403, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0011010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fneg.{fmt} {ea},{dst}"
+    flow: next
+
+  # FNEG の R/M = 0。p.402「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FNEG.X FPn」（p.400）は、FACOS（S14）と同じく p.403 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fneg
+    block: fpu
+    source: [400, 401, 402, 403, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0011010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fneg.x {src},{dst}"
+    flow: next
+
+  # FNOP（PDF p.404〜405）、命令の形の一覧（p.595）は書いていない。図（p.405、p.595）は同じ並び
+  # （1 ワード目 1111 COPROCESSOR ID 010 000000、2 ワード目 0000000000000000）だが、1 ワード目は fb{cc} の行（SIZE = 0、
+  # CONDITIONAL PREDICATE = 000000）に当たり、2 ワード目はその 16 ビットの変位（0）に当たる。p.405 の NOTE
+  # 「FNOP uses the same opcode as the FBcc.W < label > instruction, with cc = F ... (which results in a displacement of 0).」。
+  # 同じブロックの行と重なるので書式で書けない（NOTES.md S19）
+
+  # FREM（PDF p.406〜408）、命令の形の一覧（p.589）。（S20）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.407、p.589）は同じ並びで、ビット 6〜0 は 0100101。
+  # 使えるモード（R/M = 1）は p.408 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.408）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.408）は fp_format と同じ 7 つの値。
+  # Operation「IEEE Remainder of (FPn ÷ Source) → FPn」（p.406）なので、ea は r、FPn は rw
+  - name: frem
+    block: fpu
+    source: [406, 407, 408, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "frem.{fmt} {ea},{dst}"
+    flow: next
+    note: '商の符号と下位 7 ビットを FPSR の quotient byte に入れる（p.406〜407）'
+
+  # FREM の R/M = 0。p.408「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FREM.X FPm,FPn」（p.406）。FREM にオペランドが 1 つの書き方は無い
+  - name: frem
+    block: fpu
+    source: [406, 407, 408, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100101"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "frem.x {src},{dst}"
+    flow: next
+
+  # FSCALE（PDF p.409〜411）、命令の形の一覧（p.589）。（S20）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.410、p.589）は同じ並びで、ビット 6〜0 は 0100110。
+  # 使えるモード（R/M = 1）は p.411 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.411）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.411）は fp_format と同じ 7 つの値。
+  # Operation「FPn x INT(2Source) → FPn」（p.409）なので、ea は r、FPn は rw
+  - name: fscale
+    block: fpu
+    source: [409, 410, 411, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fscale.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSCALE の R/M = 0。p.411「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FSCALE.X FPm,FPn」（p.409）。FSCALE にオペランドが 1 つの書き方は無い
+  - name: fscale
+    block: fpu
+    source: [409, 410, 411, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fscale.x {src},{dst}"
+    flow: next
+
+  # FScc（PDF p.412〜413）、命令の形の一覧（p.593）、表 3-23（p.102）。（S20）
+  # 見出しの CPU は MC6888X, MC68040。図（p.413）は 1 ワード目 1111 COPROCESSOR ID 001 EA、
+  # 2 ワード目 0000000000 CONDITIONAL PREDICATE（ビット 5〜0）。p.593 の図は CONDITIONAL PREDICATE の字がビット 5〜2 の
+  # あたりにあり、ビット 1 と 0 に空の枠があるように見える。決まりのとおり命令のページの図（p.413）で書いた（NOTES.md S20）。
+  # Description「may select any one of the 32 floating-point conditional tests as described in Table 3-23」（p.412）
+  # から p.102 を読み足し、値の表 fp_condition（表 3-23 の 32 個）で引く。
+  # 使えるモードは p.413 の表で値が書かれている行（An・#<data>・PC の行は「—」）。表に脚注は無い。
+  # Attributes「Size = (Byte)」、Assembler Syntax「FScc. < size > < ea >」（p.412）から size: b、名前の後ろは .b。
+  # Operation「If (Condition True) Then 1s → Destination Else 0s → Destination」（p.412）なので ea は w。
+  # BSUN の例外は条件の検査の結果（p.412〜413）なので flow は next
+  - name: "fs{cc}"
+    block: fpu
+    source: [102, 412, 413, 593]
+    words:
+      - "1111 cpid:3 001 ea:6"
+      - "0000000000 cc:6"
+    fields:
+      cpid: {kind: unsigned}
+      cc: {kind: encoding, encoding: fp_condition}
+      ea: {kind: ea, access: w,
+           modes: [dn, an_indirect, postincrement, predecrement, an_displacement, an_index, absolute_w, absolute_l]}
+    size: b
+    asm: "fs{cc}.b {ea}"
+    flow: next
+
+  # FSGLDIV（PDF p.414〜416）、命令の形の一覧（p.589）。（S20）
+  # 見出しの CPU は MC6888X, MC68040。図（p.415、p.589）は同じ並びで、ビット 6〜0 は 0100100。
+  # 使えるモード（R/M = 1）は p.416 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.416）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.416）は fp_format と同じ 7 つの値。
+  # Operation「FPn ÷ Source → FPn」（p.414）なので、ea は r、FPn は rw
+  - name: fsgldiv
+    block: fpu
+    source: [414, 415, 416, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fsgldiv.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSGLDIV の R/M = 0。p.416「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FSGLDIV.X FPm,FPn」（p.414）。FSGLDIV にオペランドが 1 つの書き方は無い
+  - name: fsgldiv
+    block: fpu
+    source: [414, 415, 416, 589]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fsgldiv.x {src},{dst}"
+    flow: next
+
+  # FSGLMUL（PDF p.417〜419）、命令の形の一覧（p.590）。（S20）
+  # 見出しの CPU は MC6888X, MC68040。図（p.418、p.590）は同じ並びで、ビット 6〜0 は 0100111。
+  # 使えるモード（R/M = 1）は p.419 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.419）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.419）は fp_format と同じ 7 つの値。
+  # Operation「Source x FPn → FPn」（p.417）なので、ea は r、FPn は rw
+  - name: fsglmul
+    block: fpu
+    source: [417, 418, 419, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0100111"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fsglmul.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSGLMUL の R/M = 0。p.419「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FSGLMUL.X FPm,FPn」（p.417）。FSGLMUL にオペランドが 1 つの書き方は無い
+  - name: fsglmul
+    block: fpu
+    source: [417, 418, 419, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0100111"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fsglmul.x {src},{dst}"
+    flow: next
+
+  # FSIN（PDF p.420〜422）、命令の形の一覧（p.587）。（S20）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.421、p.587）は同じ並びで、ビット 6〜0 は 0001110。
+  # 使えるモード（R/M = 1）は p.422 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.422）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.422）は fp_format と同じ 7 つの値。
+  # Operation「Sine of Source → FPn」（p.420）なので、ea は r、FPn は w（型の既定のまま）
+  - name: fsin
+    block: fpu
+    source: [420, 421, 422, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fsin.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSIN の R/M = 0。p.422「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FSIN.X FPn」（p.420）は、FACOS（S14）と同じく p.422 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fsin
+    block: fpu
+    source: [420, 421, 422, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001110"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fsin.x {src},{dst}"
+    flow: next
+
+  # FSINCOS（PDF p.423〜426）、命令の形の一覧（p.590）。（S21）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.424、p.590）は同じ並びで、2 ワード目は
+  # 「0 R/M 0 SOURCE SPECIFIER DESTINATION REGISTER(, FPs) 0 1 1 0 DESTINATION REGISTER(, )FPc」。
+  # ビット 2〜0 が FPc の欄なので、op が 7 ビットのワードの型（fp_gen_ea・fp_gen_reg）は使わず、ワードを直接書いた。
+  # R/M（p.425）は固定のビットにして 2 行に分けた。Source Specifier field（p.425）は fp_format と同じ 7 つの値。
+  # 使えるモード（R/M = 1）は p.425 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.425）から、fmt が b・w・l・s のときだけ。
+  # Operation「Sine of Source → FPs」「Cosine of Source → FPc」（p.423）なので、ea は r、FPs と FPc は w。
+  # Assembler Syntax「FSINCOS. < fmt > < ea > ,FPc,FPs」（p.423）の並びで asm を書いた
+  - name: fsincos
+    block: fpu
+    source: [423, 424, 425, 426, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "010 fmt:3 fps:3 0110 fpc:3"
+    fields:
+      cpid: {kind: unsigned}
+      fmt: {kind: encoding, encoding: fp_format}
+      fps: {kind: register, file: fp, access: w}
+      fpc: {kind: register, file: fp, access: w}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fsincos.{fmt} {ea},{fpc},{fps}"
+    flow: next
+    note: 'FPc と FPs が同じレジスターなら、サインの結果が残り、コサインの結果は捨てられる（p.423、p.426）'
+
+  # FSINCOS の R/M = 0。p.425「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Source Specifier field「If R/M = 0, specifies the source floating-point data register.」（p.425）。
+  # Assembler Syntax「FSINCOS.X FPm,FPc,FPs」（p.423）から fsincos.x。
+  # p.426「If R/M = 0 and the source register field is equal to either of the destination register fields, the input
+  # operand is taken from the specified floating-point data register, and the appropriate result is written into the
+  # same register.」は、名前もオペランドの並びも変えないので、行は分けていない
+  - name: fsincos
+    block: fpu
+    source: [423, 424, 425, 426, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - "000 src:3 fps:3 0110 fpc:3"
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      src: {kind: register, file: fp, access: r}
+      fps: {kind: register, file: fp, access: w}
+      fpc: {kind: register, file: fp, access: w}
+    size: x
+    asm: "fsincos.x {src},{fpc},{fps}"
+    flow: next
+    note: 'FPc と FPs が同じレジスターなら、サインの結果が残り、コサインの結果は捨てられる（p.423、p.426）'
+
+  # FSINH（PDF p.427〜429）、命令の形の一覧（p.585）。（S21）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.428、p.585）は同じ並びで、ビット 6〜0 は 0000010。
+  # 使えるモード（R/M = 1）は p.428 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.428）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.429）は fp_format と同じ 7 つの値。
+  # Operation「Hyperbolic Sine of Source → FPn」（p.427）なので、ea は r、FPn は w（型の既定のまま）
+  - name: fsinh
+    block: fpu
+    source: [427, 428, 429, 585]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0000010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fsinh.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSINH の R/M = 0。p.428「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FSINH.X FPn」（p.427）は、FACOS（S14）と同じく p.429 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fsinh
+    block: fpu
+    source: [427, 428, 429, 585]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0000010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fsinh.x {src},{dst}"
+    flow: next
+
+  # FSQRT（PDF p.430〜433）、命令の形の一覧（p.591）。（S21）
+  # 見出しの CPU は MC6888X, MC68040。図（p.431、p.591）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.433）の 0000100 FSQRT だけを書いた。1000001 FSSQRT・1000101 FDSQRT と「*FrSQRT」
+  # （*Supported by MC68040 only、p.430）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.432 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.432）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.432）は fp_format と同じ 7 つの値（011 の「(P)*」の脚注は 68040 の話で X3）。
+  # Operation「Square Root of Source → FPn」（p.430）なので、ea は r、FPn は w（型の既定のまま）
+  - name: fsqrt
+    block: fpu
+    source: [430, 431, 432, 433, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0000100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "fsqrt.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSQRT の R/M = 0。p.432「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FSQRT.X FPn」（p.430）は、FACOS（S14）と同じく p.433 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: fsqrt
+    block: fpu
+    source: [430, 431, 432, 433, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0000100"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "fsqrt.x {src},{dst}"
+    flow: next
+
+  # FSUB（PDF p.434〜437）、命令の形の一覧（p.591）。（S21）
+  # 見出しの CPU は MC6888X, MC68040。図（p.435、p.591）は同じ並びで、OPMODE は 7 ビットの欄。
+  # Opmode field（p.437）の 0101000 FSUB だけを書いた。1101000 FSSUB・1101100 FDSUB と「*FrSUB」
+  # （*Supported by MC68040 only、p.434）は範囲外（X3）。
+  # 使えるモード（R/M = 1）は p.436 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.436）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.436）は fp_format と同じ 7 つの値（011 の「(P)*」の脚注は 68040 の話で X3）。
+  # Operation「FPn – Source → FPn」（p.434）なので、ea は r、FPn は rw
+  - name: fsub
+    block: fpu
+    source: [434, 435, 436, 437, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0101000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+      dst: {kind: register, file: fp, access: rw}
+    asm: "fsub.{fmt} {ea},{dst}"
+    flow: next
+
+  # FSUB の R/M = 0。p.436「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Assembler Syntax「FSUB.X FPm,FPn」（p.434）。FSUB にオペランドが 1 つの書き方は無い
+  - name: fsub
+    block: fpu
+    source: [434, 435, 436, 437, 591]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0101000"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: register, file: fp, access: rw}
+    size: x
+    asm: "fsub.x {src},{dst}"
+    flow: next
+
+  # FTAN（PDF p.438〜440）、命令の形の一覧（p.587）。（S21）
+  # 見出しの CPU は MC6888X/004SW（ほかの命令の「MC6888X, M68040FPSP」と書き方が違う。NOTES.md S21）。
+  # 図（p.439、p.587）は同じ並びで、ビット 6〜0 は 0001111。
+  # 使えるモード（R/M = 1）は p.440 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.440）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.440）は fp_format と同じ 7 つの値。
+  # Operation「Tangent of Source → FPn」（p.438）なので、ea は r、FPn は w（型の既定のまま）
+  - name: ftan
+    block: fpu
+    source: [438, 439, 440, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001111"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "ftan.{fmt} {ea},{dst}"
+    flow: next
+
+  # FTAN の R/M = 0。p.440「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FTAN.X FPn」（p.438）は、FACOS（S14）と同じく p.440 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: ftan
+    block: fpu
+    source: [438, 439, 440, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001111"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "ftan.x {src},{dst}"
+    flow: next
+
+  # FTANH（PDF p.441〜443）、命令の形の一覧（p.586）。（S22）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.442、p.586）は同じ並びで、ビット 6〜0 は 0001001。
+  # 使えるモード（R/M = 1）は p.442 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.442）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.443）は fp_format と同じ 7 つの値。
+  # Operation「Hyperbolic Tangent of Source → FPn」（p.441）なので、ea は r、FPn は w（型の既定のまま）
+  - name: ftanh
+    block: fpu
+    source: [441, 442, 443, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0001001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "ftanh.{fmt} {ea},{dst}"
+    flow: next
+
+  # FTANH の R/M = 0。p.442「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FTANH.X FPn」（p.441）は、FACOS（S14）と同じく p.443 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: ftanh
+    block: fpu
+    source: [441, 442, 443, 586]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0001001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "ftanh.x {src},{dst}"
+    flow: next
+
+  # FTENTOX（PDF p.444〜446）、命令の形の一覧（p.587）。（S22）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.445、p.587）は同じ並びで、ビット 6〜0 は 0010010。
+  # 使えるモード（R/M = 1）は p.445 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.445）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.446）は fp_format と同じ 7 つの値。
+  # Operation「10^Source → FPn」（p.444）なので、ea は r、FPn は w（型の既定のまま）
+  - name: ftentox
+    block: fpu
+    source: [444, 445, 446, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0010010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "ftentox.{fmt} {ea},{dst}"
+    flow: next
+
+  # FTENTOX の R/M = 0。p.445「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FTENTOX.X FPn」（p.444）は、FACOS（S14）と同じく p.446 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: ftentox
+    block: fpu
+    source: [444, 445, 446, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0010010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "ftentox.x {src},{dst}"
+    flow: next
+
+  # FTRAPcc（PDF p.447〜448）、命令の形の一覧（p.594）、表 3-23（p.102）。（S22）
+  # 見出しの CPU は MC6888X, MC68040。図（p.448、p.594）は同じ並び（1 ワード目 1111 COPROCESSOR ID 001111 MODE、
+  # 2 ワード目 0000000000 CONDITIONAL PREDICATE、続いて 16 ビットか 32 ビットのオペランド）。
+  # Conditional Predicate field「Specifies one of 32 conditional tests as described in 3.6.2 Conditional Testing.」（p.448）
+  # から、FBcc・FScc と同じく p.102 を読み足し、値の表 fp_condition（表 3-23 の 32 個）で引く。
+  # Mode field（p.448）: 010 word operand、011 long-word operand、100 no operand。続くワードの数と Assembler Syntax
+  # （p.447「FTRAPcc」「FTRAPcc.W # < data >」「FTRAPcc.L # < data >」）が変わるので、値ごとに固定のビットにして 3 行に分けた
+  # （mc68020 の TRAPcc（S10）と同じ分け方）。ほかの Mode の値は未定義。
+  # 即値は「placed in the word(s) following the conditional predicate word」（p.447）。
+  # 1 ワード目は FScc（1111 cpid 001 ea）で ea が 111・010〜100 の形と同じビット列だが、FScc の modes に
+  # pc_displacement・pc_index・immediate は無い。
+  # flow は、条件が真なら例外、偽なら次の命令（p.447）なので、TRAPcc と同じく trap にした
+  - name: "ftrap{cc}"
+    block: fpu
+    source: [102, 447, 448, 594]
+    words:
+      - "1111 cpid:3 001111 010"
+      - "0000000000 cc:6"
+    fields:
+      cpid: {kind: unsigned}
+      cc:   {kind: encoding, encoding: fp_condition}
+      data: {kind: immediate, bits: 16, words: 1}
+    size: w
+    asm: "ftrap{cc}.w #{data}"
+    flow: trap
+    note: 'Mode 010 — The instruction is followed by a word operand（p.448）'
+  - name: "ftrap{cc}"
+    block: fpu
+    source: [102, 447, 448, 594]
+    words:
+      - "1111 cpid:3 001111 011"
+      - "0000000000 cc:6"
+    fields:
+      cpid: {kind: unsigned}
+      cc:   {kind: encoding, encoding: fp_condition}
+      data: {kind: immediate, bits: 32, words: 2}
+    size: l
+    asm: "ftrap{cc}.l #{data}"
+    flow: trap
+    note: 'Mode 011 — The instruction is followed by a long-word operand（p.448）'
+  - name: "ftrap{cc}"
+    block: fpu
+    source: [102, 447, 448, 594]
+    words:
+      - "1111 cpid:3 001111 100"
+      - "0000000000 cc:6"
+    fields:
+      cpid: {kind: unsigned}
+      cc:   {kind: encoding, encoding: fp_condition}
+    asm: "ftrap{cc}"
+    flow: trap
+    note: 'Mode 100 — The instruction has no operand（p.448）。Attributes は「Size = (Word, Long)」（p.447）だけで、この形のサイズは書かれていないので size キーは書いていない'
+
+  # FTST（PDF p.449〜451）、命令の形の一覧（p.590）。（S22）
+  # 見出しの CPU は MC6888X, MC68040。図（p.450、p.590）は同じ並びで、ビット 6〜0 は 0111010。
+  # Destination Register field（p.451）「this field is treated in the same manner for FTST as for the other arithmetic
+  # instructions, even though the destination register is not modified. This field should be set to zero to maintain
+  # compatibility with future devices; however, the floating-point unit does not signal an illegal instruction trap if it
+  # is not zero.」。Assembler Syntax（p.449「FTST. < fmt > < ea >」「FTST.X FPm」）にオペランドとして出ないので、
+  # modeled-scope.md の D4 のとおり reserved（000）にした（型の dst を行の fields で上書き。NOTES.md S22）。
+  # 作る順番の 5 の 68030 の④で裁定し、main で直した（verification/registry/table_discrepancies_68030.yaml）:
+  # p.451 が 0 でない場合も illegal instruction trap にならないと書いていて、D4 の前提（PRM が値を決めていない）に
+  # 当たらない。どの値も受け付ける unsigned の欄にした（出力には出さない）。下の R/M = 0 の行も同じ
+  # 使えるモード（R/M = 1）は p.450 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.450）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.451）は fp_format と同じ 7 つの値（011 の「(P)*」の脚注は 68040 の話で X3）。
+  # Operation「Condition Codes for Operand → FPCC」（p.449）なので ea は r
+  - name: ftst
+    block: fpu
+    source: [449, 450, 451, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0111010"}}
+    fields:
+      cpid: {kind: unsigned}
+      dst: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "ftst.{fmt} {ea}"
+    flow: next
+
+  # FTST の R/M = 0。p.450「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # Source Specifier field「If R/M = 0, specifies the source floating-point data register.」（p.451）。
+  # Assembler Syntax「FTST.X FPm」（p.449）。FPm は読むだけ（型の既定の r）
+  - name: ftst
+    block: fpu
+    source: [449, 450, 451, 590]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0111010"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+      dst: {kind: unsigned}
+    size: x
+    asm: "ftst.x {src}"
+    flow: next
+
+  # FTWOTOX（PDF p.452〜454）、命令の形の一覧（p.587）。（S22）
+  # 見出しの CPU は MC6888X, M68040FPSP。図（p.453、p.587）は同じ並びで、ビット 6〜0 は 0010001。
+  # 使えるモード（R/M = 1）は p.453 の表で値が書かれている行（An だけ「—」）。Dn は「Dn*」で、脚注
+  # 「*Only if < fmt > is byte, word, long, or single.」（p.453）から、fmt が b・w・l・s のときだけ。
+  # Source Specifier field（p.454）は fp_format と同じ 7 つの値。
+  # Operation「2^Source → FPn」（p.452）なので、ea は r、FPn は w（型の既定のまま）
+  - name: ftwotox
+    block: fpu
+    source: [452, 453, 454, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_ea, fix: {op: "0010001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: ea, access: r, size_from: fmt,
+           modes: [{mode: dn, when: {fmt: [b, w, l, s]}}, an_indirect, postincrement, predecrement, an_displacement,
+                   an_index, absolute_w, absolute_l, immediate, pc_displacement, pc_index]}
+    asm: "ftwotox.{fmt} {ea},{dst}"
+    flow: next
+
+  # FTWOTOX の R/M = 0。p.453「If R/M = 0, this field is unused and should be all zeros.」から ea は reserved（000000）。
+  # 「FTWOTOX.X FPn」（p.452）は、FACOS（S14）と同じく p.454 の Destination Register field の文から、2 つの欄が等しいワードと
+  # 同じと読み、行は分けていない（NOTES.md S14）
+  - name: ftwotox
+    block: fpu
+    source: [452, 453, 454, 587]
+    words:
+      - "1111 cpid:3 000 ea:6"
+      - {type: fp_gen_reg, fix: {op: "0010001"}}
+    fields:
+      cpid: {kind: unsigned}
+      ea: {kind: reserved, value: "000000"}
+    size: x
+    asm: "ftwotox.x {src},{dst}"
+    flow: next

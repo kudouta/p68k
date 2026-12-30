@@ -1,0 +1,480 @@
+format: 2
+rows:
+  # BFEXTU（PDF p.144〜146）、命令の形の一覧（p.577）。
+  # 2 ワード目の Do（ビット 11）と Dw（ビット 5）で、OFFSET（ビット 10〜6）と WIDTH（ビット 4〜0）の読み方が変わるので、
+  # Do と Dw を固定のビットにして 4 行に分けた（p.145）。
+  # Do = 1: ビット 8〜6 がオフセットを持つデータレジスター、ビット 10〜9 は 0。
+  # Dw = 1: ビット 2〜0 が幅を持つデータレジスター、ビット 4〜3 は 0。
+  # WIDTH の即値は 0 のとき 32（p.146）
+  - name: bfextu
+    block: bitfield
+    source: [144, 145, 146, 577]
+    words:
+      - "1110 1001 11 ea:6"
+      - "0 reg:3 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfextu {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfextu
+    block: bitfield
+    source: [144, 145, 146, 577]
+    words:
+      - "1110 1001 11 ea:6"
+      - "0 reg:3 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfextu {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfextu
+    block: bitfield
+    source: [144, 145, 146, 577]
+    words:
+      - "1110 1001 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfextu {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfextu
+    block: bitfield
+    source: [144, 145, 146, 577]
+    words:
+      - "1110 1001 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfextu {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+
+  # BFFFO（PDF p.147〜148）、命令の形の一覧（p.577）。書き手の表に行が無かった（BF 系の 8 命令のうち 1 つ）。
+  # 作る順番の 5 の 68030 の④で裁定し、main で書いた（verification/registry/table_discrepancies_68030.yaml）:
+  # 1 ワード目は 1d の図の裁定（prm_discrepancies.yaml の figure:bits:BFFFO:577:5）のとおり 8 章（p.577）の 1110 1101 11
+  # （4 章 p.147 の図は BFEXTU の図の写し）。2 ワード目は 4 章の図（p.147）の 0 REGISTER Do OFFSET Dw WIDTH。
+  # Assembler Syntax「BFFFO < ea > {offset:width},Dn」、Attributes「Unsized」（p.147）。Do・Dw の文（p.148「bits 10 – 9 are
+  # zero」「bits 4 – 3 are zero」）と、width の 0 の読み方は BFEXTU と同じ（p.146 と同じ言い方）。使えるモードは p.148 の表
+  # （Dn と制御モード）。Dn は結果を受け取る（Operation「< bit offset > of Source Bit Scan → Dn」、p.147）ので w
+  - name: bfffo
+    block: bitfield
+    source: [147, 148, 577]
+    words:
+      - "1110 1101 11 ea:6"
+      - "0 reg:3 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfffo {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfffo
+    block: bitfield
+    source: [147, 148, 577]
+    words:
+      - "1110 1101 11 ea:6"
+      - "0 reg:3 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfffo {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfffo
+    block: bitfield
+    source: [147, 148, 577]
+    words:
+      - "1110 1101 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfffo {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfffo
+    block: bitfield
+    source: [147, 148, 577]
+    words:
+      - "1110 1101 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfffo {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+
+  # BFINS（PDF p.150〜152）、命令の形の一覧（p.578）。
+  # Do・Dw による行の分け方は BFEXTU と同じ（p.151、p.152）。
+  # ea は、ビットフィールドを書き込む行き先（Operation「Dn → <bit field> of Destination」、p.150）。
+  # ビットフィールドの外のビットを残すので rw とした
+  - name: bfins
+    block: bitfield
+    source: [150, 151, 152, 578]
+    words:
+      - "1110 1111 11 ea:6"
+      - "0 reg:3 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      reg: {kind: register, file: d, access: r}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfins {reg},{ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfins
+    block: bitfield
+    source: [150, 151, 152, 578]
+    words:
+      - "1110 1111 11 ea:6"
+      - "0 reg:3 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      reg: {kind: register, file: d, access: r}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfins {reg},{ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfins
+    block: bitfield
+    source: [150, 151, 152, 578]
+    words:
+      - "1110 1111 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      reg: {kind: register, file: d, access: r}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfins {reg},{ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfins
+    block: bitfield
+    source: [150, 151, 152, 578]
+    words:
+      - "1110 1111 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      reg: {kind: register, file: d, access: r}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfins {reg},{ea}{{{offset}:{wid}}}"
+    flow: next
+
+  # BFCHG（PDF p.137〜138）、命令の形の一覧（p.577）。（S03）
+  # 2 ワード目のビット 15〜12 は図（p.137、p.577）で 0000。Do・Dw による行の分け方は BFEXTU と同じ（p.138）。
+  # Do = 1: ビット 8〜6 がオフセットを持つデータレジスター、「bits 10 – 9 are zero」。
+  # Dw = 1: ビット 2〜0 が幅を持つデータレジスター、「bits 3 – 4 are zero」。WIDTH の即値は 0 で 32（p.138）。
+  # ea はビットフィールドを反転する（Operation、p.137）ので rw。モードは p.138 の表
+  - name: bfchg
+    block: bitfield
+    source: [137, 138, 577]
+    words:
+      - "1110 1010 11 ea:6"
+      - "0000 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfchg {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfchg
+    block: bitfield
+    source: [137, 138, 577]
+    words:
+      - "1110 1010 11 ea:6"
+      - "0000 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfchg {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfchg
+    block: bitfield
+    source: [137, 138, 577]
+    words:
+      - "1110 1010 11 ea:6"
+      - "0000 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfchg {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfchg
+    block: bitfield
+    source: [137, 138, 577]
+    words:
+      - "1110 1010 11 ea:6"
+      - "0000 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfchg {ea}{{{offset}:{wid}}}"
+    flow: next
+
+  # BFCLR（PDF p.139〜140）、命令の形の一覧（p.577）。（S03）
+  # 書き方は BFCHG と同じ（2 ワード目のビット 15〜12 は 0000、Do・Dw の文は p.140）。
+  # ea は、ビットフィールドの値で条件コードを決めてから 0 にする（Description、p.139）。
+  # ビットフィールドの外のビットは残るので rw とした。モードは p.140 の表
+  - name: bfclr
+    block: bitfield
+    source: [139, 140, 577]
+    words:
+      - "1110 1100 11 ea:6"
+      - "0000 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfclr {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfclr
+    block: bitfield
+    source: [139, 140, 577]
+    words:
+      - "1110 1100 11 ea:6"
+      - "0000 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfclr {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfclr
+    block: bitfield
+    source: [139, 140, 577]
+    words:
+      - "1110 1100 11 ea:6"
+      - "0000 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfclr {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfclr
+    block: bitfield
+    source: [139, 140, 577]
+    words:
+      - "1110 1100 11 ea:6"
+      - "0000 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfclr {ea}{{{offset}:{wid}}}"
+    flow: next
+
+  # BFEXTS（PDF p.141〜143）、命令の形の一覧（p.577）。（S03）
+  # 書き方は BFEXTU と同じ（2 ワード目: 0 REGISTER Do OFFSET Dw WIDTH、p.141）。
+  # Do・Dw の文は p.142、Width の文は p.143。Dw = 1 の「bits 4 – 3 are zero」（p.142）。
+  # ea はソース（Operation「<bit field> of Source → Dn」、p.141）なので r。モードは p.142 の表（PC の行も使える）
+  - name: bfexts
+    block: bitfield
+    source: [141, 142, 143, 577]
+    words:
+      - "1110 1011 11 ea:6"
+      - "0 reg:3 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfexts {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfexts
+    block: bitfield
+    source: [141, 142, 143, 577]
+    words:
+      - "1110 1011 11 ea:6"
+      - "0 reg:3 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfexts {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfexts
+    block: bitfield
+    source: [141, 142, 143, 577]
+    words:
+      - "1110 1011 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfexts {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+  - name: bfexts
+    block: bitfield
+    source: [141, 142, 143, 577]
+    words:
+      - "1110 1011 11 ea:6"
+      - "0 reg:3 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      reg: {kind: register, file: d, access: w}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfexts {ea}{{{offset}:{wid}}},{reg}"
+    flow: next
+
+  # BFSET（PDF p.153〜154）、命令の形の一覧（p.577）。（S04）
+  # 2 ワード目のビット 15〜12 は図（p.153、p.577）で 0000。Do・Dw による行の分け方は BFCHG と同じ（p.154）。
+  # Do = 1: ビット 8〜6 がオフセットを持つデータレジスター、「bits 10 – 9 are zero」。
+  # Dw = 1: ビット 2〜0 が幅を持つデータレジスター、「bits 4 – 3 are zero」。WIDTH の即値は 0 で 32（p.154）。
+  # ea は条件コードを決めてからフィールドを 1 にする（Description、p.153）。外のビットは残るので rw。モードは p.154 の表
+  - name: bfset
+    block: bitfield
+    source: [153, 154, 577]
+    words:
+      - "1110 1110 11 ea:6"
+      - "0000 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfset {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfset
+    block: bitfield
+    source: [153, 154, 577]
+    words:
+      - "1110 1110 11 ea:6"
+      - "0000 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfset {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfset
+    block: bitfield
+    source: [153, 154, 577]
+    words:
+      - "1110 1110 11 ea:6"
+      - "0000 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bfset {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bfset
+    block: bitfield
+    source: [153, 154, 577]
+    words:
+      - "1110 1110 11 ea:6"
+      - "0000 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: rw, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bfset {ea}{{{offset}:{wid}}}"
+    flow: next
+
+  # BFTST（PDF p.155〜156）、命令の形の一覧（p.576）。（S04）
+  # 2 ワード目のビット 15〜12 は図（p.155、p.576）で 0000。Do・Dw による行の分け方は BFCHG と同じ（p.156）。
+  # Do = 1: 「bits 10 – 9 are zero」、Dw = 1: 「bits 4 – 3 are zero」。WIDTH の即値は 0 で 32（p.156）。
+  # ea は条件コードを決めるだけで書き換えない（Description、p.155）ので r。モードは p.156 の表（PC の行も使える）
+  - name: bftst
+    block: bitfield
+    source: [155, 156, 576]
+    words:
+      - "1110 1000 11 ea:6"
+      - "0000 0 offset:5 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      offset: {kind: unsigned}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bftst {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bftst
+    block: bitfield
+    source: [155, 156, 576]
+    words:
+      - "1110 1000 11 ea:6"
+      - "0000 0 offset:5 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      offset: {kind: unsigned}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bftst {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bftst
+    block: bitfield
+    source: [155, 156, 576]
+    words:
+      - "1110 1000 11 ea:6"
+      - "0000 1 oz:2 offset:3 0 wid:5"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wid: {kind: unsigned, zero_means: 32}
+    asm: "bftst {ea}{{{offset}:{wid}}}"
+    flow: next
+  - name: bftst
+    block: bitfield
+    source: [155, 156, 576]
+    words:
+      - "1110 1000 11 ea:6"
+      - "0000 1 oz:2 offset:3 1 wz:2 wid:3"
+    fields:
+      ea:  {kind: ea, access: r, modes: [dn, an_indirect, an_displacement, an_index, absolute_w, absolute_l, pc_displacement, pc_index]}
+      oz:  {kind: reserved, value: "00"}
+      offset: {kind: register, file: d, access: r}
+      wz:  {kind: reserved, value: "00"}
+      wid: {kind: register, file: d, access: r}
+    asm: "bftst {ea}{{{offset}:{wid}}}"
+    flow: next
